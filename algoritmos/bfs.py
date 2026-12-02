@@ -1,17 +1,19 @@
-
 from collections import deque
 
 
-def bfs(grafo: dict, origen: str, destino: str) -> dict:
+def bfs(grafo: dict, origen: str, destino: str, registrar_pasos: bool = True) -> dict:
     """
     Busca una ruta entre dos vértices utilizando
     el algoritmo Breadth-First Search (BFS).
 
     Devuelve:
         alcanzable: indica si existe una ruta.
-        ruta: camino encontrado.
+        ruta: camino encontrado (el de menos aristas).
         visitados: vértices procesados.
-        pasos: estados de la exploración.
+        pasos: estados de la exploración (vacío si registrar_pasos=False).
+
+    registrar_pasos=False evita copiar listas en cada paso; se usa al
+    medir tiempos para observar el costo real O(V + E).
     """
 
     # 1. Validar la estructura del grafo
@@ -77,11 +79,12 @@ def bfs(grafo: dict, origen: str, destino: str) -> dict:
                     cola.append(vecino)
 
         # Guardar una fotografía del estado actual
-        pasos.append({
-            "actual": actual,
-            "frontera": list(cola),
-            "visitados": list(visitados)
-        })
+        if registrar_pasos:
+            pasos.append({
+                "actual": actual,
+                "frontera": list(cola),
+                "visitados": list(visitados)
+            })
 
         # Detenerse cuando encontramos el destino
         if actual == destino:

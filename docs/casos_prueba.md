@@ -26,7 +26,7 @@ Se consideran pruebas de los siguientes componentes:
 | Visualización | NetworkX y Plotly |
 | Sistema de pruebas | Entorno virtual de Python |
 | Comando de ejecución | `python -m pytest -q` |
-| Fecha de ejecución | 25 de noviembre de 2026 |
+| Fecha de ejecución | 1 de diciembre de 2026 |
 
 ## 3. Criterios de aceptación
 
@@ -41,7 +41,9 @@ Se considera que una prueba cumple satisfactoriamente cuando:
 7. Las soluciones de Vertex Cover cubren todas las aristas.
 8. Las entradas inválidas producen errores controlados.
 9. Los algoritmos no modifican la estructura original del grafo.
-10. La interfaz evita mostrar resultados correspondientes a configuraciones o grafos anteriores.
+10. La interfaz muestra siempre resultados calculados sobre el grafo y la configuración actuales.
+11. DFS devuelve una ruta perteneciente a su árbol de exploración.
+12. Una selección se acepta como cobertura solo si cubre todas las aristas y respeta el límite K.
 
 ## 4. Casos de prueba
 
@@ -158,6 +160,71 @@ Para estos casos se considera la interpretación no dirigida de las aristas.
 - Resultado esperado: verificación = verdadero.
 - Criterio de aceptación: todas las aristas tienen al menos un extremo perteneciente a la selección.
 
+### 4.5. Pruebas de las mejoras de la versión 1.0
+
+**CP-14. DFS devuelve una ruta de su árbol de exploración**
+
+- Objetivo: comprobar que DFS marca los vértices al extraerlos de la pila.
+- Entrada: V = {A, B, C}; aristas A → B, A → C, B → C; DFS de A a C.
+- Resultado esperado: ruta = [A, B, C].
+- Criterio de aceptación: la ruta no es el atajo A → C.
+
+**CP-15. BFS y DFS en el mismo grafo**
+
+- Objetivo: contrastar ambas estrategias.
+- Entrada: el grafo del caso CP-14.
+- Resultado esperado: BFS devuelve [A, C]; DFS devuelve [A, B, C].
+- Criterio de aceptación: BFS encuentra la ruta con menos aristas y DFS no lo garantiza.
+
+**CP-16. Recorridos sin registro de pasos**
+
+- Objetivo: comprobar el parámetro `registrar_pasos`.
+- Entrada: BFS y DFS con `registrar_pasos=False`.
+- Resultado esperado: `pasos` vacío y la misma ruta que con el registro activo.
+- Criterio de aceptación: el resultado de alcanzabilidad no cambia.
+
+**CP-17. Aristas sin cubrir**
+
+- Objetivo: identificar qué aristas deja sin cubrir una selección.
+- Entrada: V = {A, B, C}; E = {{A, B}, {B, C}}; selección {A}.
+- Resultado esperado: [(B, C)].
+- Criterio de aceptación: solo se informa la arista que no tiene extremos en la selección.
+
+**CP-18. Búsqueda por ramificación**
+
+- Objetivo: comprobar que coincide con la búsqueda exacta respecto a la existencia de una cobertura.
+- Entrada: grafo de ejemplo; K = 0, 1, 2, 3 y 4.
+- Resultado esperado: ambas búsquedas responden lo mismo para cada K.
+- Criterio de aceptación: no hay discrepancias.
+
+**CP-19. Reducción a conjunto independiente**
+
+- Objetivo: comprobar que el complemento de una cobertura es un conjunto independiente.
+- Entrada: grafo de ejemplo y una cobertura S encontrada por la búsqueda.
+- Resultado esperado: V \\ S es independiente y |S| + |V \\ S| = |V|.
+- Criterio de aceptación: ninguna arista une dos vértices de V \\ S.
+
+**CP-20. Complemento de una selección que no es cobertura**
+
+- Objetivo: rechazar la reducción cuando la selección no cubre todo.
+- Entrada: grafo de ejemplo y selección {A}.
+- Resultado esperado: se lanza un error de valor.
+- Criterio de aceptación: el sistema no devuelve un conjunto independiente inválido.
+
+**CP-21. Medición reproducible**
+
+- Objetivo: comprobar que los grafos aleatorios y la medición son reproducibles.
+- Entrada: dos generaciones con la misma semilla; experimento con tamaños 30 y 60.
+- Resultado esperado: los grafos son idénticos y se devuelven filas para V = 30 y V = 60.
+- Criterio de aceptación: la estructura de resultados es la esperada.
+
+**CP-22. Casos de la pantalla Pruebas**
+
+- Objetivo: comprobar que los 15 casos que ejecuta la aplicación pasan.
+- Entrada: ejecución de `ejecutar_pruebas()`.
+- Resultado esperado: 15 de 15 con resultado ✓.
+- Criterio de aceptación: ningún caso falla.
+
 ## 5. Pruebas de integración de la interfaz
 
 Además de las pruebas automatizadas de los algoritmos, se establecen las siguientes comprobaciones funcionales de la aplicación Streamlit.
@@ -166,14 +233,19 @@ Además de las pruebas automatizadas de los algoritmos, se establecen las siguie
 |---|---|---|
 | PI-01 | Ejecutar BFS desde la interfaz | Mostrar alcanzabilidad, ruta y recorrido |
 | PI-02 | Ejecutar DFS desde la interfaz | Mostrar alcanzabilidad y recorrido |
-| PI-03 | Modificar el grafo después de una búsqueda | Solicitar una nueva ejecución |
-| PI-04 | Cambiar origen o destino | Solicitar ejecutar nuevamente el algoritmo |
+| PI-03 | Modificar el grafo después de una búsqueda | El resultado se recalcula con el grafo nuevo |
+| PI-04 | Cambiar origen o destino | El resultado y el grafo se actualizan automáticamente |
 | PI-05 | Ejecutar Vertex Cover con cinco vértices | Permitir la búsqueda exacta |
 | PI-06 | Ejecutar Vertex Cover con más de 16 vértices | Bloquear la ejecución y mostrar advertencia |
-| PI-07 | Cambiar el grafo después de obtener una cobertura | Evitar mostrar la solución anterior como vigente |
+| PI-07 | Cambiar el grafo después de obtener una cobertura | Se calcula de nuevo la mejor cobertura |
 | PI-08 | Exportar el grafo | Descargar un archivo JSON |
+| PI-09 | Crear vértices y conectarlos desde Armar | El grafo se actualiza al instante |
+| PI-10 | Pulsar «Animar recorrido» en Explorar | Se reproducen los pasos y un punto recorre la ruta |
+| PI-11 | Elegir vértices propios en Cobertura | Indicar si es cobertura válida y qué aristas faltan |
+| PI-12 | Cargar un grafo de ejemplo desde Inicio | El grafo y las métricas se actualizan |
+| PI-13 | Abrir la pantalla Pruebas | Mostrar 15 de 15 casos aprobados |
 
-**Nota:** estas comprobaciones de interfaz deben registrarse como realizadas únicamente después de ejecutarlas manualmente en Streamlit. No forman parte necesariamente de las 48 pruebas automatizadas.
+**Nota:** estas comprobaciones de interfaz deben registrarse como realizadas únicamente después de ejecutarlas manualmente en Streamlit. No forman parte necesariamente de las 61 pruebas automatizadas.
 
 ## 6. Resultados generales de la ejecución automatizada
 
@@ -185,25 +257,24 @@ Comando utilizado:
 python -m pytest -q
 ```
 
-Resultado obtenido en la ejecución del 25 de noviembre de 2026:
+Resultado obtenido en la ejecución del 1 de diciembre de 2026:
 
 ```text
-................................................                         [100%]
-48 passed in 0.17s
+............................................................             [100%]
+61 passed
 ```
 
 Resumen:
 
 | Indicador | Resultado |
 |---|---:|
-| Pruebas automatizadas aprobadas | 48 |
+| Pruebas automatizadas aprobadas | 61 |
 | Pruebas automatizadas fallidas | 0 |
-| Tiempo de ejecución | 0.17 segundos |
 | Estado general | Aprobado |
 
-La ejecución confirma que las 48 pruebas automatizadas existentes finalizaron satisfactoriamente en el momento de la ejecución.
+La ejecución confirma que las 61 pruebas automatizadas existentes finalizaron satisfactoriamente en el momento de la ejecución.
 
-Los casos CP-01 a CP-13 representan los escenarios funcionales documentados del sistema. La salida global de pytest no identifica por sí sola qué prueba individual corresponde a cada escenario; por ello, no se atribuye a cada caso un resultado automatizado individual sin revisar su implementación específica.
+Los casos CP-01 a CP-22 representan los escenarios funcionales documentados del sistema. La salida global de pytest no identifica por sí sola qué prueba individual corresponde a cada escenario; por ello, no se atribuye a cada caso un resultado automatizado individual sin revisar su implementación específica.
 
 ## 7. Conclusiones
 
@@ -213,6 +284,6 @@ Los algoritmos BFS y DFS permiten analizar la alcanzabilidad en grafos dirigidos
 
 Las validaciones de entrada ayudan a mantener la integridad de los grafos, y las pruebas de integración permiten comprobar que la interfaz presente resultados correspondientes a la configuración actual.
 
-La ejecución automatizada reportó 48 pruebas aprobadas y ninguna fallida, lo que constituye evidencia favorable del funcionamiento del código en el momento de la prueba.
+La ejecución automatizada reportó 61 pruebas aprobadas y ninguna fallida, lo que constituye evidencia favorable del funcionamiento del código en el momento de la prueba.
 
 Se recomienda conservar la ejecución de la suite automatizada después de cada modificación importante del proyecto y complementar estos resultados con comprobaciones manuales de la interfaz.

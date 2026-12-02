@@ -1,9 +1,12 @@
+"""Pantalla Armar: crear y conectar vértices de forma sencilla."""
 
-"""Controles de edición; la visualización se mantiene fuera del dominio."""
+import copy
+from html import escape
 
 import streamlit as st
 
 from core.grafo import (
+    MAX_VERTICES,
     agregar_arista,
     agregar_vertice,
     eliminar_arista,
@@ -13,252 +16,195 @@ from core.grafo import (
     importar_json,
     nuevo_grafo,
 )
+from utilidades.ui import chips, encabezado, grafo_actual, sanear_claves
 from utilidades.visualizacion import figura_grafo
 
 
-def _aplicar(operacion, *args):
+def _siguiente_nombre(vertices):
+    """Primer nombre libre: A, B, C... y luego V27, V28..."""
+    for i in range(26):
+        nombre = chr(65 + i)
+        if nombre not in vertices:
+            return nombre
+    i = len(vertices) + 1
+    while f"V{i}" in vertices:
+        i += 1
+    return f"V{i}"
+
+
+def _aplicar(operacion, *args, texto="Listo."):
+    """Aplica un cambio al grafo y refresca la pantalla."""
     try:
         operacion(st.session_state.grafo, *args)
-        st.session_state.mensaje = (
-            "success",
-            "Cambio guardado correctamente."
-        )
-        st.rerun()
     except ValueError as exc:
         st.error(str(exc))
-
-
-def _limpiar_editor():
-    """Elimina todos los vértices y aristas del editor."""
-    st.session_state.grafo = nuevo_grafo()
-    st.session_state.confirmar_limpieza = False
-    st.session_state.mensaje = (
-        "success",
-        "El editor se limpió correctamente. Ya podés crear un grafo nuevo."
-    )
+        return
+    st.session_state.mensaje = ("success", texto)
     st.rerun()
 
 
+def _reemplazar(nuevo, texto):
+    st.session_state.grafo = nuevo
+    st.session_state.confirmar_limpieza = False
+    st.session_state.mensaje = ("success", texto)
+    st.rerun()
+
+
+def _agregar_desde_texto(texto_vertices, texto_aristas):
+    """Acepta 'F, G' y 'A->B, B->C'. Si algo falla, no cambia nada."""
+    copia = copy.deepcopy(st.session_state.grafo)
+
+    try:
+        for nombre in (t.strip() for t in texto_vertices.split(",")):
+            if nombre:
+                agregar_vertice(copia, nombre)
+
+        for trozo in (t.strip() for t in texto_aristas.split(",")):
+            if not trozo:
+                continue
+            partes = [p.strip() for p in trozo.split("->")]
+            if len(partes) != 2 or not all(partes):
+                raise ValueError(
+                    f"«{trozo}» no tiene la forma origen->destino."
+                )
+            agregar_arista(copia, partes[0], partes[1])
+
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+
+    _reemplazar(copia, "Elementos agregados.")
+
+
 def mostrar_editor():
-    st.header("Editor de grafos dirigidos")
-    st.caption(
-        "Construí el grafo con vértices y aristas. "
-        "El análisis BFS/DFS se integra con el núcleo del proyecto."
+    encabezado(
+        "ARMAR",
+        "Crea tu",
+        "grafo",
+        "Agrega vértices, únelos con flechas y míralos al instante.",
+        ["Dirigido", f"Hasta {MAX_VERTICES} vértices"],
     )
 
-    if "grafo" not in st.session_state:
-        st.session_state.grafo = nuevo_grafo()
+    grafo = grafo_actual()
 
     aviso = st.session_state.pop("mensaje", None)
     if aviso:
-        getattr(st, aviso[0])(aviso[1])
+        st.toast(aviso[1], icon="✅" if aviso[0] == "success" else "⚠️")
 
-    # Métricas del grafo
-    c1, c2, c3 = st.columns(3)
+    vertices = grafo["vertices"]
+    aristas = grafo["aristas"]
 
-    c1.metric(
-        "Vértices",
-        len(st.session_state.grafo["vertices"])
-    )
-    c2.metric(
-        "Aristas",
-        len(st.session_state.grafo["aristas"])
-    )
-    c3.metric("Tipo", "Dirigido")
+    izq, der = st.columns([1, 1.7], gap="large")
 
-    panel, visor = st.columns([1, 1.8], gap="large")
+    with izq:
+        # ---- 1. Vértices ----
+        with st.container(border=True):
+            st.markdown("**1 · Vértices**")
 
-    # PANEL DE EDICIÓN
-    with panel:
-        st.subheader("Agregar elementos")
+            a, b = st.columns(2)
+            if a.button("＋ Vértice", type="primary",
+                        use_container_width=True):
+                _aplicar(agregar_vertice, _siguiente_nombre(vertices),
+                         texto="Vértice agregado.")
+            if b.button("Cargar ejemplo", use_container_width=True):
+                _reemplazar(grafo_ejemplo(), "Ejemplo cargado.")
 
-        # Agregar vértices
-        with st.form("form_vertice", clear_on_submit=True):
-            nombre = st.text_input(
-                "Nombre del vértice",
-                placeholder="Ejemplo: A"
-            )
+            st.html(chips(vertices))
 
-            crear = st.form_submit_button(
-                "Agregar vértice",
-                use_container_width=True
-            )
+        # ---- 2. Conexiones ----
+        with st.container(border=True):
+            st.markdown("**2 · Conexiones**")
 
-        if crear:
-            _aplicar(agregar_vertice, nombre)
+            if len(vertices) >= 2:
+                sanear_claves(vertices, "arista_origen", "arista_destino")
+                st.session_state.setdefault("arista_origen", vertices[0])
+                st.session_state.setdefault("arista_destino", vertices[1])
 
-        vertices = st.session_state.grafo["vertices"]
+                a, b = st.columns(2)
+                origen = a.selectbox("Desde", vertices, key="arista_origen")
+                destino = b.selectbox("Hasta", vertices, key="arista_destino")
 
-        # Agregar aristas
-        if len(vertices) >= 2:
-            with st.form("form_arista"):
-                origen = st.selectbox(
-                    "Origen",
-                    vertices,
-                    key="arista_origen"
-                )
-
-                destino = st.selectbox(
-                    "Destino",
-                    vertices,
-                    index=1,
-                    key="arista_destino"
-                )
-
-                enlazar = st.form_submit_button(
-                    "Agregar arista →",
-                    use_container_width=True
-                )
-
-            if enlazar:
-                _aplicar(agregar_arista, origen, destino)
-
-        else:
-            st.info(
-                "Agregá al menos dos vértices para conectarlos."
-            )
-
-        # Eliminar elementos individualmente
-        with st.expander("Eliminar elementos"):
-            if vertices:
-                quitar = st.selectbox(
-                    "Eliminar vértice",
-                    vertices,
-                    key="eliminar_vertice"
-                )
-
-                if st.button(
-                    "Eliminar vértice",
-                    use_container_width=True
-                ):
-                    _aplicar(eliminar_vertice, quitar)
-
+                if st.button("Conectar →", type="primary",
+                             use_container_width=True):
+                    _aplicar(agregar_arista, origen, destino,
+                             texto=f"Conexión {origen} → {destino} creada.")
             else:
-                st.info("No hay vértices para eliminar.")
+                st.caption("Agrega al menos dos vértices para conectarlos.")
 
-            aristas = st.session_state.grafo["aristas"]
+            st.html(chips([f"{u} → {v}" for u, v in aristas]))
+
+        # ---- Opciones extra (escondidas para no abrumar) ----
+        with st.expander("Quitar algo"):
+            if vertices:
+                quitar = st.selectbox("Vértice a quitar", vertices,
+                                      key="eliminar_vertice")
+                if st.button("Quitar vértice", use_container_width=True):
+                    _aplicar(eliminar_vertice, quitar,
+                             texto="Vértice quitado.")
 
             if aristas:
-                opciones = {
-                    f"{u} → {v}": (u, v)
-                    for u, v in aristas
-                }
+                opciones = {f"{u} → {v}": (u, v) for u, v in aristas}
+                eleccion = st.selectbox("Conexión a quitar", list(opciones),
+                                        key="eliminar_arista")
+                if st.button("Quitar conexión", use_container_width=True):
+                    _aplicar(eliminar_arista, *opciones[eleccion],
+                             texto="Conexión quitada.")
 
-                eleccion = st.selectbox(
-                    "Eliminar arista",
-                    list(opciones),
-                    key="eliminar_arista"
-                )
+            if not vertices and not aristas:
+                st.caption("No hay nada que quitar.")
 
-                if st.button(
-                    "Eliminar arista",
-                    use_container_width=True
-                ):
-                    _aplicar(
-                        eliminar_arista,
-                        *opciones[eleccion]
-                    )
+        with st.expander("Prefiero escribir"):
+            with st.form("form_texto", clear_on_submit=True):
+                texto_v = st.text_input("Vértices (separados por coma)",
+                                        placeholder="F, G")
+                texto_a = st.text_input("Conexiones (separadas por coma)",
+                                        placeholder="A->B, B->C")
+                enviado = st.form_submit_button("Agregar",
+                                                use_container_width=True)
+            if enviado:
+                _agregar_desde_texto(texto_v, texto_a)
 
-            else:
-                st.info("No hay aristas para eliminar.")
+        with st.expander("Guardar o cargar"):
+            st.download_button(
+                "Descargar grafo (JSON)",
+                data=exportar_json(grafo),
+                file_name="graphlab_grafo.json",
+                mime="application/json",
+                use_container_width=True,
+            )
 
-        # Limpiar todo el editor
-        st.divider()
-        st.subheader("Limpiar editor")
+            archivo = st.file_uploader("Cargar un grafo JSON", type="json")
+            if archivo is not None and st.button("Usar este archivo",
+                                                 use_container_width=True):
+                try:
+                    nuevo = importar_json(archivo.getvalue().decode("utf-8"))
+                except (ValueError, UnicodeDecodeError) as exc:
+                    st.error(f"No se pudo importar: {exc}")
+                else:
+                    _reemplazar(nuevo, "Grafo importado correctamente.")
 
-        if st.button(
-            "Limpiar todo el grafo",
-            use_container_width=True
-        ):
+        # ---- Borrar todo (con confirmación) ----
+        if st.button("Borrar todo", use_container_width=True):
             st.session_state.confirmar_limpieza = True
 
         if st.session_state.get("confirmar_limpieza", False):
-            st.warning(
-                "¿Estás segura de que deseas eliminar todos "
-                "los vértices y aristas del editor?"
-            )
-
-            confirmar, cancelar = st.columns(2)
-
-            with confirmar:
-                if st.button(
-                    "Sí, limpiar",
-                    type="primary",
-                    use_container_width=True
-                ):
-                    _limpiar_editor()
-
-            with cancelar:
-                if st.button(
-                    "Cancelar",
-                    use_container_width=True
-                ):
-                    st.session_state.confirmar_limpieza = False
-                    st.rerun()
-
-    # VISUALIZACIÓN
-    with visor:
-        st.subheader("Visualización")
-
-        if vertices:
-            st.plotly_chart(
-                figura_grafo(st.session_state.grafo),
-                use_container_width=True,
-                config={"displayModeBar": False}
-            )
-        else:
-            st.info(
-                "El grafo está vacío. Agregá un vértice "
-                "o cargá el ejemplo."
-            )
-
-        if st.button(
-            "Cargar grafo de ejemplo",
-            use_container_width=True
-        ):
-            st.session_state.grafo = grafo_ejemplo()
-            st.session_state.confirmar_limpieza = False
-            st.rerun()
-
-    # IMPORTAR Y EXPORTAR
-    st.divider()
-    st.subheader("Importar y exportar")
-
-    izq, der = st.columns(2)
-
-    with izq:
-        st.download_button(
-            "Descargar grafo (JSON)",
-            data=exportar_json(st.session_state.grafo),
-            file_name="graphlab_grafo.json",
-            mime="application/json",
-            use_container_width=True,
-        )
-
-    with der:
-        archivo = st.file_uploader(
-            "Importar grafo JSON",
-            type="json",
-            help="El archivo debe tener listas de vertices y aristas."
-        )
-
-        if archivo is not None and st.button("Cargar archivo"):
-            try:
-                st.session_state.grafo = importar_json(
-                    archivo.getvalue().decode("utf-8")
-                )
-
+            st.warning("¿Confirmas que deseas eliminar todo el grafo?")
+            c1, c2 = st.columns(2)
+            if c1.button("Sí, borrar", type="primary",
+                         use_container_width=True):
+                _reemplazar(nuevo_grafo(), "El grafo quedó vacío.")
+            if c2.button("Cancelar", use_container_width=True):
                 st.session_state.confirmar_limpieza = False
-                st.session_state.mensaje = (
-                    "success",
-                    "Grafo importado correctamente."
-                )
-
                 st.rerun()
 
-            except (ValueError, UnicodeDecodeError) as exc:
-                st.error(f"No se pudo importar: {exc}")
-
-    # DATOS INTERNOS
-    with st.expander("Ver datos del grafo"):
-        st.json(st.session_state.grafo)
+    with der:
+        st.caption(f"{len(vertices)} vértices · {len(aristas)} conexiones")
+        if vertices:
+            st.plotly_chart(
+                figura_grafo(grafo),
+                width="stretch",
+                key="armar_grafico",
+                config={"displayModeBar": False},
+            )
+        else:
+            st.info("El grafo está vacío. Toca «＋ Vértice» o carga el ejemplo.")

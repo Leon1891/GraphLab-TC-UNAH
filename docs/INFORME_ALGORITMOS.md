@@ -1,4 +1,3 @@
-
 # GraphLab TC - Informe de algoritmos
 
 ## 1. Búsqueda en anchura (BFS)
@@ -33,12 +32,14 @@ sea posible antes de retroceder.
 Utiliza una pila para administrar los vértices pendientes.
 
 ### Funcionamiento
-1. Introduce el origen en la pila.
-2. Extrae el último vértice agregado.
-3. Examina sus vecinos en orden alfabético.
-4. Agrega los vecinos no descubiertos.
+1. Introduce el origen en la pila, junto con el vértice que lo introdujo.
+2. Extrae el último elemento; si su vértice ya fue visitado, lo ignora.
+3. Marca el vértice como visitado y registra su padre.
+4. Agrega a la pila los vecinos que todavía no fueron visitados, en orden alfabético inverso para procesar primero el menor.
 5. Continúa hasta encontrar el destino o vaciar la pila.
 6. Reconstruye la ruta mediante el registro de padres.
+
+Un vértice se marca como visitado al extraerlo de la pila, no al introducirlo. Así la ruta devuelta pertenece al árbol de DFS.
 
 ### Complejidad
 - Tiempo: O(V + E).
@@ -89,17 +90,25 @@ representación del grafo.
 
 ## 5. Contrato de integración
 
-BFS y DFS devuelven:
+BFS y DFS reciben `grafo`, `origen`, `destino` y, opcionalmente,
+`registrar_pasos` (verdadero por defecto). Devuelven:
 
 - alcanzable
 - ruta
 - visitados
-- pasos
+- pasos (vacío si `registrar_pasos=False`)
 
 Vertex Cover devuelve:
 
 - existe
 - cobertura
+- combinaciones_revisadas
+- tiempo
+
+Funciones adicionales: `aristas_sin_cubrir`,
+`resolver_vertex_cover_ramificacion`, `es_conjunto_independiente` y
+`conjunto_independiente_complementario`. El detalle completo está en
+`CONTRATO_ALGORITMOS.md`.
 
 Los algoritmos no modifican el grafo recibido
 como parámetro.

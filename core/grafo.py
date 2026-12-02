@@ -1,4 +1,4 @@
-"""Contrato de datos inicial. El Desarrollador 1 podrá extenderlo manteniendo la API."""
+"""Modelo de datos del grafo: creación, validación, importación y exportación."""
 
 import json
 
