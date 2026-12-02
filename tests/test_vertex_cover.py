@@ -1,4 +1,3 @@
-
 import pytest
 
 from algoritmos.vertex_cover import (
@@ -53,10 +52,8 @@ def test_grafo_sin_aristas():
 
     r = resolver_vertex_cover(g, 0)
 
-    assert r == {
-        "existe": True,
-        "cobertura": []
-    }
+    assert r["existe"] is True
+    assert r["cobertura"] == []
 
 
 def test_ignorar_direccion():

@@ -1,33 +1,154 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap");
 
+/* ============ Variables ============ */
+:root {
+    --gl-bg: #0A1326;
+    --gl-card: rgba(18, 32, 60, .72);
+    --gl-input: rgba(8, 16, 34, .7);
+    --gl-borde: rgba(138, 169, 207, .2);
+    --gl-tinta: #ECF5FF;
+    --gl-mute: #93A8CC;
+    --gl-azul: #4C8DF6;
+    --gl-cian: #22D3EE;
+    --gl-naranja: #FB923C;
+    --gl-violeta: #A78BFA;
+    --gl-rojo: #F87171;
+    --gl-brillo: rgba(76, 141, 246, .55);
+}
+
+.stApp {
+    font-family: "Space Grotesk", system-ui, sans-serif;
+}
+
+/* ============ Fondo con luces y cuadrícula ============ */
 [data-testid="stAppViewContainer"] {
-    background: radial-gradient(
-        ellipse at 80% 0%, #17254b, #0b1120 38%, #070c17
-    );
+    background:
+        radial-gradient(800px 480px at 8% -8%, rgba(50, 111, 215, .42), transparent 62%),
+        radial-gradient(720px 460px at 100% 4%, rgba(124, 58, 237, .28), transparent 58%),
+        var(--gl-bg);
+}
+
+[data-testid="stAppViewContainer"]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgba(138, 169, 207, .06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(138, 169, 207, .06) 1px, transparent 1px);
+    background-size: 34px 34px;
+    -webkit-mask-image: linear-gradient(#000 20%, transparent 85%);
+    mask-image: linear-gradient(#000 20%, transparent 85%);
 }
 
 [data-testid="stHeader"] {
     background: transparent;
 }
 
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #101b30, #0b1322);
-    border-right: 1px solid #263656;
-}
-
 .block-container {
+    position: relative;
+    z-index: 1;
     max-width: 1460px;
-    padding-top: 2rem;
+    padding-top: 1.2rem;
 }
 
+/* Quita el botón Deploy (el menú ⋮ se conserva) */
+[data-testid="stAppDeployButton"],
+.stDeployButton {
+    display: none;
+}
+
+/* ============ Títulos ============ */
+.stApp h1 {
+    font-weight: 700;
+    letter-spacing: -.02em;
+    background: linear-gradient(90deg, var(--gl-cian), var(--gl-azul) 50%, var(--gl-violeta));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.stApp h2, .stApp h3 {
+    font-weight: 700;
+    letter-spacing: -.01em;
+}
+
+/* ============ Barra lateral ============ */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #101b30, #0a1322);
+    border-right: 1px solid var(--gl-borde);
+}
+
+.gl-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 18px;
+}
+
+.gl-logo {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    background: linear-gradient(135deg, var(--gl-azul), var(--gl-violeta));
+    box-shadow: 0 8px 26px -6px var(--gl-brillo);
+}
+
+.gl-brand-name {
+    font-size: 20px;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--gl-cian), var(--gl-azul), var(--gl-violeta));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.gl-brand-sub {
+    color: var(--gl-mute);
+    font-size: 11.5px;
+}
+
+/* Navegación: botones a todo el ancho */
+[data-testid="stSidebar"] [data-testid^="stBaseButton"] {
+    justify-content: flex-start;
+    text-align: left;
+    padding: 10px 14px;
+    margin-bottom: 4px;
+}
+
+[data-testid="stSidebar"] [data-testid^="stBaseButton"] > div,
+[data-testid="stSidebar"] [data-testid^="stBaseButton"] p {
+    width: 100%;
+    text-align: left;
+    justify-content: flex-start;
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
+    background: transparent;
+    border-color: transparent;
+    color: var(--gl-mute);
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {
+    background: rgba(76, 141, 246, .12);
+    border-color: var(--gl-borde);
+    color: var(--gl-tinta);
+}
+
+/* ============ Encabezado de página ============ */
 .gl-hero {
-    padding: 28px 32px;
-    margin-bottom: 20px;
-    border-radius: 20px;
-    border: 1px solid #314a72;
-    background: linear-gradient(
-        115deg, #152951, #111d37 65%, #10283a
-    );
-    box-shadow: 0 14px 35px rgba(0,0,0,.18);
+    padding: 20px 28px;
+    margin-bottom: 16px;
+    border-radius: 22px;
+    border: 1px solid rgba(138, 169, 207, .28);
+    background:
+        radial-gradient(500px 220px at 100% 0%, rgba(124, 58, 237, .25), transparent 70%),
+        linear-gradient(115deg, #152951, #111d37 65%, #10283a);
+    box-shadow: 0 18px 44px -22px #000;
 }
 
 .gl-kicker {
@@ -40,12 +161,16 @@
 .gl-title {
     margin: 10px 0;
     color: #f8fbff;
-    font-size: clamp(27px, 3vw, 39px);
-    font-weight: 800;
+    font-size: clamp(25px, 2.6vw, 34px);
+    font-weight: 700;
+    letter-spacing: -.02em;
 }
 
 .gl-title span {
-    color: #76dcec;
+    background: linear-gradient(90deg, var(--gl-cian), var(--gl-azul));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
 
 .gl-subtitle {
@@ -66,8 +191,8 @@
     display: inline-block;
     border: 1px solid #355377;
     border-radius: 25px;
-    padding: 6px 11px;
-    background: #1e3455;
+    padding: 6px 12px;
+    background: rgba(30, 52, 85, .8);
     color: #bde9fc;
     font-size: 11px;
     font-weight: 700;
@@ -79,27 +204,34 @@
     border-color: #24655a;
 }
 
+/* ============ Tarjetas de métricas ============ */
 .gl-card {
-    padding: 17px;
-    min-height: 106px;
+    padding: 14px 16px;
+    min-height: 92px;
     margin-bottom: 10px;
-    border-radius: 15px;
-    border: 1px solid #293b57;
-    background: linear-gradient(155deg, #16233a, #101a2c);
+    border-radius: 18px;
+    border: 1px solid var(--gl-borde);
+    background: var(--gl-card);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 44px -26px #000;
 }
 
 .gl-card-label {
     font-size: 11px;
-    color: #8ca6c5;
+    color: var(--gl-mute);
     font-weight: 800;
     letter-spacing: .6px;
 }
 
 .gl-card-number {
-    font-size: 29px;
-    color: #f8fbff;
-    font-weight: 800;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 30px;
+    font-weight: 700;
     margin-top: 7px;
+    background: linear-gradient(90deg, var(--gl-cian), var(--gl-azul));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
 
 .gl-card-note {
@@ -111,7 +243,7 @@
 .gl-section-head {
     color: #ecf7ff;
     font-size: 18px;
-    font-weight: 750;
+    font-weight: 700;
     margin: 8px 0 12px;
 }
 
@@ -139,16 +271,17 @@
 }
 
 .gl-result {
-    background: #14233b;
-    border: 1px solid #2d4d72;
-    border-left: 3px solid #52cbd7;
-    border-radius: 12px;
+    background: var(--gl-input);
+    border: 1px solid var(--gl-borde);
+    border-left: 4px solid var(--gl-cian);
+    border-radius: 14px;
     padding: 17px;
 }
 
 .gl-route {
     color: #f4f7ff;
-    font-weight: 800;
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 700;
     font-size: 18px;
     margin: 8px 0;
     overflow-wrap: anywhere;
@@ -160,20 +293,150 @@
     line-height: 1.5;
 }
 
+/* ============ Botones ============ */
+[data-testid^="stBaseButton"] {
+    border-radius: 12px;
+    font-weight: 600;
+    min-height: 44px;
+    transition: transform .1s, box-shadow .2s;
+}
+
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-primaryFormSubmit"] {
+    border: 0;
+    color: #fff;
+    background: linear-gradient(135deg, var(--gl-azul), var(--gl-violeta));
+    box-shadow: 0 10px 24px -10px var(--gl-brillo);
+}
+
+[data-testid="stBaseButton-primary"]:hover {
+    color: #fff;
+    box-shadow: 0 12px 30px -8px var(--gl-brillo);
+}
+
+[data-testid="stBaseButton-secondary"],
+[data-testid="stBaseButton-secondaryFormSubmit"] {
+    background: var(--gl-input);
+    border: 1px solid var(--gl-borde);
+    color: var(--gl-tinta);
+}
+
+[data-testid="stBaseButton-secondary"]:hover {
+    border-color: var(--gl-cian);
+    color: var(--gl-cian);
+}
+
+[data-testid^="stBaseButton"]:active {
+    transform: scale(.97);
+}
+
+/* Compatibilidad con versiones que no usan data-testid="stBaseButton-*" */
 .stButton > button {
-    background: linear-gradient(100deg, #1e568e, #1c7f92);
-    border: 1px solid #367f9c;
-    color: white;
-    border-radius: 10px;
+    border-radius: 12px;
+    font-weight: 600;
+}
+
+/* ============ Campos de entrada ============ */
+[data-baseweb="input"],
+[data-baseweb="textarea"],
+[data-baseweb="select"] > div {
+    background: var(--gl-input) !important;
+    border-radius: 12px !important;
+    border: 1px solid var(--gl-borde) !important;
+}
+
+[data-baseweb="input"]:focus-within,
+[data-baseweb="select"] > div:focus-within {
+    border-color: var(--gl-cian) !important;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, .18);
+}
+
+[data-testid="stWidgetLabel"] p {
+    color: var(--gl-mute);
+    font-weight: 600;
+    font-size: 13px;
+}
+
+[data-testid="stSlider"] [role="slider"] {
+    background: var(--gl-cian);
+    box-shadow: 0 0 12px var(--gl-cian);
+}
+
+/* ============ Pestañas ============ */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 4px;
+    padding: 5px;
+    border-radius: 16px;
+    background: var(--gl-card);
+    border: 1px solid var(--gl-borde);
+}
+
+.stTabs [data-baseweb="tab"] {
+    border-radius: 12px;
+    padding: 8px 18px;
+    height: auto;
+}
+
+.stTabs [aria-selected="true"] {
+    background: linear-gradient(135deg, var(--gl-azul), var(--gl-violeta));
+    color: #fff;
+}
+
+.stTabs [data-baseweb="tab-highlight"],
+.stTabs [data-baseweb="tab-border"] {
+    display: none;
+}
+
+/* ============ Métricas, alertas, expanders, tablas ============ */
+[data-testid="stMetric"] {
+    background: var(--gl-card);
+    border: 1px solid var(--gl-borde);
+    border-radius: 16px;
+    padding: 14px 16px;
+}
+
+[data-testid="stMetricValue"] div {
+    font-family: "JetBrains Mono", monospace;
     font-weight: 700;
+    background: linear-gradient(90deg, var(--gl-cian), var(--gl-azul));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
 
-.stButton > button:hover {
-    background: #237a91;
-    border-color: #73e2da;
-    color: white;
+[data-testid="stAlert"] {
+    border-radius: 14px;
+    border: 1px solid var(--gl-borde);
+    border-left-width: 4px;
+    background: rgba(8, 16, 34, .55);
 }
 
+[data-testid="stExpander"] {
+    border: 1px solid var(--gl-borde);
+    border-radius: 16px;
+    background: var(--gl-card);
+}
+
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--gl-borde);
+}
+
+hr {
+    border-color: var(--gl-borde);
+}
+
+/* ============ Gráfico del grafo ============ */
+[data-testid="stPlotlyChart"] {
+    border-radius: 20px;
+    border: 1px solid var(--gl-borde);
+    padding: 6px;
+    background: radial-gradient(circle at 50% 45%, rgba(50, 111, 215, .22), transparent 70%);
+}
+
+/* ============ Móvil ============ */
 @media (max-width: 700px) {
     .gl-hero {
         padding: 20px 18px;
@@ -187,4 +450,48 @@
     .gl-card-number {
         font-size: 24px;
     }
+
+    .block-container {
+        padding-top: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+/* ============ Elementos de la versión fácil ============ */
+.gl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 4px;
+}
+
+.gl-chip {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--gl-tinta);
+    border: 1px solid var(--gl-borde);
+    background: var(--gl-input);
+    border-radius: 99px;
+    padding: 4px 12px;
+}
+
+/* Contenedores con borde = tarjetas de cristal */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 18px;
+    border-color: var(--gl-borde);
+    background: var(--gl-card);
+}
+
+/* Control segmentado (método de búsqueda) */
+[data-testid="stSegmentedControl"] button[aria-checked="true"],
+[data-testid="stSegmentedControl"] [aria-pressed="true"] {
+    background: linear-gradient(135deg, var(--gl-azul), var(--gl-violeta));
+    color: #fff;
 }

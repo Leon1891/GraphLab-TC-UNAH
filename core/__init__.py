@@ -1,1 +1,1 @@
-"""Entidades y reglas de validación del grafo."""
+"""Algoritmos del proyecto: BFS, DFS y Vertex Cover."""

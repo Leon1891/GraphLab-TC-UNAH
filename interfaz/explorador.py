@@ -1,22 +1,27 @@
+"""Pantallas Explorar (BFS/DFS) y Cobertura (Vertex Cover)."""
 
-"""Explorador visual de GraphLab TC."""
-
-from pathlib import Path
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
-from core.grafo import exportar_json, grafo_ejemplo, nuevo_grafo
 from algoritmos.bfs import bfs
 from algoritmos.dfs import dfs
 from algoritmos.vertex_cover import (
+    aristas_sin_cubrir,
+    es_conjunto_independiente,
     resolver_vertex_cover,
-    verificar_cobertura,
+    resolver_vertex_cover_ramificacion,
 )
-from utilidades.visualizacion import figura_grafo
-
+from utilidades.ui import aviso_vacio, encabezado, grafo_actual, sanear_claves
+from utilidades.visualizacion import figura_cobertura, figura_recorrido
 
 MAX_VERTICES_VERTEX_COVER = 16
+
+METODOS = {
+    "El más corto (BFS)": bfs,
+    "A fondo (DFS)": dfs,
+}
 
 
 def firma_grafo(grafo):
@@ -29,7 +34,7 @@ def firma_grafo(grafo):
 
 
 def cargar_estilos():
-    """Carga los estilos externos del explorador."""
+    """Carga los estilos externos de la aplicación."""
 
     ruta_css = (
         Path(__file__).resolve().parent.parent
@@ -41,847 +46,335 @@ def cargar_estilos():
         st.html(f"<style>{archivo.read()}</style>")
 
 
-def tarjeta(titulo, valor, detalle):
-    """Muestra una tarjeta de información."""
+def _leyenda(elementos):
+    """Leyenda con puntos de color. elementos: [(color, texto), ...]."""
 
-    st.html(f"""
-    <div class="gl-card">
-        <div class="gl-card-label">{escape(str(titulo))}</div>
-        <div class="gl-card-number">{escape(str(valor))}</div>
-        <div class="gl-card-note">{escape(str(detalle))}</div>
-    </div>
-    """)
-
-
-def mostrar_metricas(grafo):
-    """Muestra las métricas generales del grafo."""
-
-    vertices = grafo["vertices"]
-    aristas = grafo["aristas"]
-    cantidad = len(vertices)
-
-    densidad = (
-        100 * len(aristas) / (cantidad * (cantidad - 1))
-        if cantidad > 1 else 0
+    items = "".join(
+        f'<span class="gl-legend-item"><span class="gl-dot" '
+        f'style="background:{color}"></span>{escape(texto)}</span>'
+        for color, texto in elementos
     )
+    st.html(f'<div class="gl-legend">{items}</div>')
 
-    metricas = [
-        ("VÉRTICES", cantidad, "Nodos registrados"),
-        ("ARISTAS", len(aristas), "Conexiones dirigidas"),
-        ("DENSIDAD", f"{densidad:.0f}%", "De las conexiones posibles"),
-        (
-            "ESTADO",
-            "Listo" if cantidad else "Vacío",
-            "Editor sincronizado"
+
+def _mostrar_respuesta(resultado):
+    """Tarjeta grande con la respuesta de alcanzabilidad."""
+
+    if resultado["alcanzable"]:
+        ruta = resultado["ruta"]
+        texto_ruta = escape(" → ".join(ruta))
+        conexiones = len(ruta) - 1
+        visitados = len(resultado["visitados"])
+        st.html(
+            '<div class="gl-result">'
+            '<div class="gl-muted">✅ SÍ HAY CAMINO</div>'
+            f'<div class="gl-route">{texto_ruta}</div>'
+            f'<div class="gl-muted">{conexiones} conexiones · '
+            f'{visitados} vértices visitados</div>'
+            '</div>'
         )
-    ]
-
-    columnas = st.columns(4)
-
-    for columna, datos in zip(columnas, metricas):
-        with columna:
-            tarjeta(*datos)
-
-
-def preparar_figura(
-    grafo,
-    origen=None,
-    destino=None,
-    distribucion="auto",
-    cobertura=None
-):
-    """Prepara el gráfico y resalta los vértices importantes."""
-
-    figura = figura_grafo(
-        grafo,
-        distribucion=distribucion
-    )
-
-    cobertura = set(cobertura or [])
-
-    if figura.data:
-        nodos = figura.data[-1]
-
-        nombres = (
-            list(nodos.text)
-            if nodos.text is not None
-            else list(grafo["vertices"])
-        )
-
-        colores = []
-        tamanos = []
-
-        for nombre in nombres:
-
-            if nombre in cobertura:
-                colores.append("#a78bfa")
-                tamanos.append(56)
-
-            elif nombre == origen:
-                colores.append("#2dd4bf")
-                tamanos.append(54)
-
-            elif nombre == destino:
-                colores.append("#f59e65")
-                tamanos.append(54)
-
-            else:
-                colores.append("#4e80ed")
-                tamanos.append(43)
-
-        nodos.marker.size = tamanos
-        nodos.marker.color = colores
-
-        nodos.marker.line = dict(
-            color="#dce9ff",
-            width=2.5
-        )
-
-        nodos.textfont = dict(
-            color="#ffffff",
-            size=15,
-            family="Arial Black"
-        )
-
-    for flecha in figura.layout.annotations or []:
-        flecha.arrowcolor = "#819abf"
-        flecha.arrowwidth = 2
-
-    figura.update_layout(
-        template="plotly_dark",
-        height=515,
-        margin=dict(l=6, r=6, t=15, b=8),
-        paper_bgcolor="#0e192c",
-        plot_bgcolor="#0e192c",
-        font=dict(color="#dfedff"),
-        hoverlabel=dict(
-            bgcolor="#1e3555",
-            font_color="#ffffff"
-        ),
-        showlegend=False
-    )
-
-    figura.update_xaxes(
-        showgrid=False,
-        zeroline=False,
-        showticklabels=False
-    )
-
-    figura.update_yaxes(
-        showgrid=False,
-        zeroline=False,
-        showticklabels=False
-    )
-
-    return figura
-
-
-def mostrar_opciones_visuales(prefijo):
-    """Presenta las opciones de distribución y zoom."""
-
-    distribuciones = {
-        "Automática": "auto",
-        "Jerárquica": "jerarquica",
-        "Orgánica": "organica",
-        "Circular": "circular"
-    }
-
-    nombre_distribucion = st.selectbox(
-        "Distribución de nodos",
-        list(distribuciones),
-        key=f"{prefijo}_distribucion"
-    )
-
-    zoom = st.toggle(
-        "Zoom con rueda del mouse",
-        value=False,
-        key=f"{prefijo}_zoom"
-    )
-
-    return distribuciones[nombre_distribucion], nombre_distribucion, zoom
-
-
-def mostrar_grafico(
-    grafo,
-    distribucion,
-    nombre_distribucion,
-    zoom,
-    key,
-    origen=None,
-    destino=None,
-    cobertura=None
-):
-    """Muestra el grafo y su leyenda."""
-
-    if cobertura is not None:
-        st.html("""
-        <div class="gl-legend">
-            <span class="gl-legend-item">
-                <span class="gl-dot"
-                      style="background:#a78bfa"></span>
-                Vértices seleccionados
-            </span>
-
-            <span class="gl-legend-item">
-                <span class="gl-dot"
-                      style="background:#4e80ed"></span>
-                Otros vértices
-            </span>
-        </div>
-        """)
     else:
-        st.html("""
-        <div class="gl-legend">
-            <span class="gl-legend-item">
-                <span class="gl-dot"
-                      style="background:#2dd4bf"></span>
-                Origen
-            </span>
+        st.html(
+            '<div class="gl-result" style="border-left-color:#FB923C">'
+            '<div class="gl-muted">❌ NO HAY CAMINO</div>'
+            '<div class="gl-route">No se puede llegar con esas flechas</div>'
+            '<div class="gl-muted">Recuerda que la dirección importa.</div>'
+            '</div>'
+        )
 
-            <span class="gl-legend-item">
-                <span class="gl-dot"
-                      style="background:#f59e65"></span>
-                Destino
-            </span>
 
-            <span class="gl-legend-item">
-                <span class="gl-dot"
-                      style="background:#4e80ed"></span>
-                Otros vértices
-            </span>
-        </div>
-        """)
+# ======================================================================
+#  EXPLORAR
+# ======================================================================
+def mostrar_explorador():
+    encabezado(
+        "EXPLORAR",
+        "¿Hay",
+        "camino?",
+        "Elige desde dónde y hasta dónde. La respuesta aparece sola.",
+        ["BFS", "DFS", "Paso a paso"],
+    )
 
-    with st.container(border=True):
+    grafo = grafo_actual()
+    vertices = grafo["vertices"]
 
-        figura = preparar_figura(
+    if not vertices:
+        aviso_vacio()
+        return
+
+    sanear_claves(vertices, "exp_origen", "exp_destino")
+    st.session_state.setdefault("exp_origen", vertices[0])
+    st.session_state.setdefault("exp_destino", vertices[-1])
+
+    izq, der = st.columns([1, 1.7], gap="large")
+
+    with izq:
+        with st.container(border=True):
+            c1, c2 = st.columns(2)
+            origen = c1.selectbox("Desde", vertices, key="exp_origen")
+            destino = c2.selectbox("Hasta", vertices, key="exp_destino")
+
+            predeterminado = list(METODOS)[0]
+            metodo = st.segmented_control(
+                "Cómo buscarlo",
+                list(METODOS),
+                default=predeterminado,
+                key="exp_metodo",
+            ) or predeterminado
+
+            # Se ejecuta siempre: así nunca queda un resultado viejo.
+            resultado = METODOS[metodo](grafo, origen, destino)
+            _mostrar_respuesta(resultado)
+
+        pasos = resultado["pasos"]
+
+        with st.container(border=True):
+            st.markdown("**Míralo paso a paso**")
+
+            huella = abs(hash((firma_grafo(grafo), origen, destino, metodo)))
+            paso = st.slider(
+                "Paso",
+                0,
+                len(pasos),
+                len(pasos),
+                key=f"exp_paso_{huella}",
+                label_visibility="collapsed",
+            )
+
+            if paso == 0:
+                visitados, frontera, actual = set(), set(), None
+                st.caption("Antes de empezar.")
+            else:
+                dato = pasos[paso - 1]
+                visitados = set(dato["visitados"])
+                frontera = set(dato["frontera"])
+                actual = dato["actual"]
+
+                estructura = "Cola" if "BFS" in metodo else "Pila"
+                pendientes = ", ".join(dato["frontera"]) or "vacía"
+                st.caption(
+                    f"Paso {paso} de {len(pasos)}: se visita **{actual}**. "
+                    f"{estructura}: {pendientes}."
+                )
+
+        with st.expander("Ver detalles técnicos"):
+            st.write("**Orden de visita:**", " → ".join(resultado["visitados"]))
+            st.markdown(
+                "- **BFS:** usa una cola y encuentra la ruta con menos "
+                "aristas.\n"
+                "- **DFS:** usa una pila; encuentra *una* ruta, no "
+                "necesariamente la más corta.\n"
+                "- Ambos cuestan **O(V + E)** en tiempo y **O(V)** en espacio."
+            )
+
+    with der:
+        _leyenda([
+            ("#22D3EE", "Visitado"),
+            ("#FB923C", "Actual / ruta final"),
+            ("#3E7BE0", "Sin visitar"),
+        ])
+        st.caption("Pulsa «▶ Animar recorrido» sobre el gráfico para ver "
+                   "la exploración y el punto viajando por la ruta.")
+
+        ruta_visible = resultado["ruta"] if paso == len(pasos) else []
+
+        figura = figura_recorrido(
             grafo,
+            visitados,
+            frontera,
+            actual,
+            ruta_visible,
             origen,
             destino,
-            distribucion,
-            cobertura
+            pasos=pasos,
         )
 
         st.plotly_chart(
             figura,
             width="stretch",
-            key=key,
-            config={
-                "displayModeBar": True,
-                "displaylogo": False,
-                "scrollZoom": zoom,
-                "modeBarButtonsToRemove": [
-                    "lasso2d",
-                    "select2d",
-                    "autoScale2d"
-                ]
-            }
-        )
-
-        st.caption(
-            f"Distribución: {nombre_distribucion}. "
-            "Usá las herramientas del gráfico para "
-            "acercar, alejar y restablecer la vista."
+            key="exp_grafico",
+            config={"displayModeBar": False},
         )
 
 
-def mostrar_estructura_grafo(grafo):
-    """Permite consultar la estructura interna del grafo."""
-
-    with st.expander("Ver estructura del grafo"):
-        st.json(grafo)
-
-
-def mostrar_resultado(
-    consulta,
-    algoritmo,
-    origen,
-    destino,
-    grafo
-):
-    """Muestra los resultados de BFS o DFS si siguen vigentes."""
-
-    if not consulta:
-        st.info(
-            "Configurá los parámetros y presioná Ejecutar "
-            "para analizar el grafo."
-        )
-        return
-
-    if consulta.get("firma_grafo") != firma_grafo(grafo):
-        st.info(
-            "El grafo cambió desde la última búsqueda. "
-            "Ejecutá nuevamente el algoritmo."
-        )
-        return
-
-    if consulta["algoritmo"] != algoritmo:
-        st.info(
-            "La configuración cambió. "
-            "Ejecutá nuevamente el algoritmo."
-        )
-        return
-
-    if (
-        consulta["origen"] != origen
-        or consulta["destino"] != destino
-    ):
-        st.info(
-            "La configuración cambió. "
-            "Presioná Ejecutar para realizar una nueva búsqueda."
-        )
-        return
-
-    resultado = consulta["resultado"]
-
-    if resultado["alcanzable"]:
-        st.success("¡Se encontró una ruta!")
-
-        ruta = " → ".join(resultado["ruta"])
-
-        st.html(f"""
-        <div class="gl-result">
-            <div class="gl-kicker">
-                {escape(algoritmo)} · RUTA ENCONTRADA
-            </div>
-            <div class="gl-route">
-                {escape(ruta)}
-            </div>
-            <div class="gl-muted">
-                Se encontró un camino desde
-                {escape(origen)} hasta {escape(destino)}.
-            </div>
-        </div>
-        """)
-    else:
-        st.warning(
-            f"No existe una ruta desde {origen} hasta {destino}."
-        )
-
-    columna1, columna2 = st.columns(2)
-
-    with columna1:
-        st.metric(
-            "Vértices procesados",
-            len(resultado["visitados"])
-        )
-
-    with columna2:
-        st.metric(
-            "Pasos de exploración",
-            len(resultado["pasos"])
-        )
-
-    st.markdown("**Vértices visitados**")
-
-    st.write(
-        " → ".join(resultado["visitados"])
-        if resultado["visitados"]
-        else "Ninguno"
-    )
-
-    with st.expander("Ver pasos de la exploración"):
-        for numero, paso in enumerate(resultado["pasos"], start=1):
-            st.markdown(
-                f"**Paso {numero}: vértice {paso['actual']}**"
-            )
-
-            st.write("Frontera:", paso["frontera"])
-            st.write("Visitados:", paso["visitados"])
-
-
-def mostrar_resultado_vertex_cover(consulta, k, grafo):
-    """Muestra y verifica el resultado vigente de Vertex Cover."""
-
-    if not consulta:
-        st.info(
-            "Configurá el valor de K y presioná "
-            "Ejecutar Vertex Cover."
-        )
-        return
-
-    if consulta.get("firma_grafo") != firma_grafo(grafo):
-        st.info(
-            "El grafo cambió desde el último análisis. "
-            "Ejecutá nuevamente Vertex Cover."
-        )
-        return
-
-    if consulta["k"] != k:
-        st.info(
-            "El valor de K cambió. "
-            "Ejecutá nuevamente Vertex Cover."
-        )
-        return
-
-    resultado = consulta["resultado"]
-
-    st.markdown(f"**Límite de cobertura: K = {k}**")
-
-    if resultado["existe"]:
-
-        cobertura = resultado["cobertura"]
-
-        valida = verificar_cobertura(grafo, cobertura, k)
-
-        if not valida:
-            st.error(
-                "La solución encontrada no superó la verificación."
-            )
-            return
-
-        st.success(
-            "¡Se encontró una cobertura de vértices válida!"
-        )
-
-        st.html(f"""
-        <div class="gl-result">
-            <div class="gl-kicker">
-                VERTEX COVER · SOLUCIÓN ENCONTRADA
-            </div>
-            <div class="gl-route">
-                {escape(" , ".join(cobertura) if cobertura else "Sin vértices")}
-            </div>
-            <div class="gl-muted">
-                Todos los extremos de las aristas están cubiertos
-                por al menos un vértice seleccionado.
-            </div>
-        </div>
-        """)
-
-        columna1, columna2 = st.columns(2)
-
-        with columna1:
-            st.metric("Vértices seleccionados", len(cobertura))
-
-        with columna2:
-            st.metric("Aristas cubiertas", len(grafo["aristas"]))
-
-        st.markdown("**Verificación de la solución**")
-
-        for a, b in grafo["aristas"]:
-            if a in cobertura or b in cobertura:
-                st.write(f"✓ {a} — {b}: cubierta")
-            else:
-                st.error(f"✗ {a} — {b}: no cubierta")
-
-        st.caption(
-            "El algoritmo busca primero las combinaciones "
-            "más pequeñas. Por eso encuentra una cobertura "
-            "mínima dentro del límite establecido."
-        )
-
-    else:
-        st.warning(
-            f"No existe una cobertura de vértices "
-            f"con un máximo de {k} vértices."
-        )
-
-        st.caption("Probá aumentando el valor de K.")
-
-
-def mostrar_explorador():
-    """Presenta la pantalla de exploración BFS y DFS."""
-
-    cargar_estilos()
-
-    st.html("""
-    <div class="gl-hero">
-        <div class="gl-kicker">
-            ISC-312 · GRAPHLAB TC · MÓDULO 02
-        </div>
-
-        <div class="gl-title">
-            Exploración <span>de grafos</span>
-        </div>
-
-        <div class="gl-subtitle">
-            Explorá grafos dirigidos, configurá consultas
-            de alcanzabilidad y analizá rutas mediante
-            los algoritmos BFS y DFS.
-        </div>
-
-        <div class="gl-badges">
-            <span class="gl-badge ready">
-                ● Visualizador activo
-            </span>
-            <span class="gl-badge">
-                Grafo dirigido
-            </span>
-            <span class="gl-badge ready">
-                BFS y DFS integrados
-            </span>
-        </div>
-    </div>
-    """)
-
-    if "grafo" not in st.session_state:
-        st.session_state.grafo = nuevo_grafo()
-
-    grafo = st.session_state.grafo
-    vertices = list(grafo["vertices"])
-
-    mostrar_metricas(grafo)
-
-    if not vertices:
-        st.info(
-            "El grafo está vacío. Podés cargar el ejemplo "
-            "o crear nodos desde Editor de grafos."
-        )
-
-        if st.button(
-            "Cargar grafo de ejemplo",
-            key="explorador_cargar_ejemplo"
-        ):
-            st.session_state.grafo = grafo_ejemplo()
-            st.session_state.pop("explorador_resultado", None)
-            st.rerun()
-
-        return
-
-    izquierda, derecha = st.columns(
-        [1.85, 1],
-        gap="large"
-    )
-
-    with derecha:
-        st.html(
-            '<div class="gl-section-head">Panel de control</div>'
-        )
-
-        with st.container(border=True):
-            st.caption("CONFIGURACIÓN DE CONSULTA")
-
-            algoritmo = st.selectbox(
-                "Algoritmo",
-                ["BFS", "DFS"],
-                key="explorador_algoritmo"
-            )
-
-            origen = st.selectbox(
-                "Vértice de origen",
-                vertices,
-                key="explorador_origen"
-            )
-
-            destino = st.selectbox(
-                "Vértice de destino",
-                vertices,
-                index=len(vertices) - 1,
-                key="explorador_destino"
-            )
-
-            st.subheader("Opciones visuales")
-
-            distribucion, nombre_distribucion, zoom = (
-                mostrar_opciones_visuales("explorador")
-            )
-
-            if st.button(
-                f"Ejecutar {algoritmo}",
-                use_container_width=True,
-                type="primary",
-                key="ejecutar_exploracion"
-            ):
-                try:
-                    if algoritmo == "BFS":
-                        resultado = bfs(grafo, origen, destino)
-                    else:
-                        resultado = dfs(grafo, origen, destino)
-
-                    st.session_state["explorador_resultado"] = {
-                        "algoritmo": algoritmo,
-                        "origen": origen,
-                        "destino": destino,
-                        "firma_grafo": firma_grafo(grafo),
-                        "resultado": resultado
-                    }
-
-                except ValueError as error:
-                    st.session_state.pop(
-                        "explorador_resultado",
-                        None
-                    )
-                    st.error(str(error))
-
-            if st.button(
-                "Restablecer grafo de ejemplo",
-                use_container_width=True,
-                key="explorador_restaurar"
-            ):
-                st.session_state.grafo = grafo_ejemplo()
-                st.session_state.pop(
-                    "explorador_resultado",
-                    None
-                )
-                st.rerun()
-
-        st.html(
-            '<div class="gl-section-head">'
-            'Resultado de la consulta</div>'
-        )
-
-        consulta = st.session_state.get(
-            "explorador_resultado"
-        )
-
-        mostrar_resultado(
-            consulta,
-            algoritmo,
-            origen,
-            destino,
-            grafo
-        )
-
-        st.download_button(
-            "Exportar grafo JSON",
-            data=exportar_json(grafo),
-            file_name="graphlab_grafo.json",
-            mime="application/json",
-            use_container_width=True
-        )
-
-    with izquierda:
-        st.html(
-            '<div class="gl-section-head">'
-            'Mapa interactivo del grafo</div>'
-        )
-
-        consulta = st.session_state.get(
-            "explorador_resultado"
-        )
-
-        origen_grafico = None
-        destino_grafico = None
-
-        if (
-            consulta
-            and consulta.get("firma_grafo") == firma_grafo(grafo)
-            and consulta["algoritmo"] == algoritmo
-            and consulta["origen"] == origen
-            and consulta["destino"] == destino
-        ):
-            origen_grafico = origen
-            destino_grafico = destino
-
-        mostrar_grafico(
-            grafo,
-            distribucion,
-            nombre_distribucion,
-            zoom,
-            "explorador_grafo_plot",
-            origen_grafico,
-            destino_grafico
-        )
-
-        mostrar_estructura_grafo(grafo)
-
-    st.caption(
-        "GraphLab TC · UNAH · Exploración de alcanzabilidad "
-        "mediante BFS y DFS"
-    )
+# ======================================================================
+#  COBERTURA
+# ======================================================================
+def _usar_mejor(cobertura):
+    st.session_state.vc_sel = list(cobertura)
+
+
+def _limpiar_seleccion():
+    st.session_state.vc_sel = []
 
 
 def mostrar_vertex_cover():
-    """Presenta la pantalla independiente de Vertex Cover."""
+    encabezado(
+        "COBERTURA",
+        "Elige los vértices",
+        "clave",
+        "Una cobertura es un grupo de vértices que toca todas las "
+        "conexiones. Ya te mostramos la mejor; prueba la tuya.",
+        ["NP-completo", f"Hasta {MAX_VERTICES_VERTEX_COVER} vértices"],
+    )
 
-    cargar_estilos()
-
-    st.html("""
-    <div class="gl-hero">
-        <div class="gl-kicker">
-            ISC-312 · GRAPHLAB TC · MÓDULO 03
-        </div>
-
-        <div class="gl-title">
-            Problema de <span>Vertex Cover</span>
-        </div>
-
-        <div class="gl-subtitle">
-            Analizá si existe un conjunto de vértices
-            que cubra todas las aristas del grafo
-            sin superar el límite K establecido.
-        </div>
-
-        <div class="gl-badges">
-            <span class="gl-badge ready">
-                ● Algoritmo integrado
-            </span>
-            <span class="gl-badge">
-                Problema de decisión
-            </span>
-            <span class="gl-badge ready">
-                Verificación de cobertura
-            </span>
-        </div>
-    </div>
-    """)
-
-    if "grafo" not in st.session_state:
-        st.session_state.grafo = nuevo_grafo()
-
-    grafo = st.session_state.grafo
-
-    mostrar_metricas(grafo)
-
-    vertices = list(grafo["vertices"])
+    grafo = grafo_actual()
+    vertices = grafo["vertices"]
 
     if not vertices:
-        st.info(
-            "El grafo está vacío. Podés cargar el ejemplo "
-            "o crear nodos desde Editor de grafos."
-        )
-
-        if st.button(
-            "Cargar grafo de ejemplo",
-            key="vertex_cover_cargar_ejemplo"
-        ):
-            st.session_state.grafo = grafo_ejemplo()
-            st.session_state.pop("vertex_cover_resultado", None)
-            st.rerun()
-
+        aviso_vacio()
         return
 
-    izquierda, derecha = st.columns(
-        [1.85, 1],
-        gap="large"
-    )
-
-    with derecha:
-        st.html(
-            '<div class="gl-section-head">Panel de control</div>'
+    if len(vertices) > MAX_VERTICES_VERTEX_COVER:
+        st.error(
+            f"La búsqueda exacta admite hasta "
+            f"{MAX_VERTICES_VERTEX_COVER} vértices; este grafo tiene "
+            f"{len(vertices)}."
         )
+        return
+
+    # La mejor cobertura se calcula una vez por grafo.
+    firma = firma_grafo(grafo)
+    cache = st.session_state.get("vc_cache")
+
+    if not cache or cache["firma"] != firma:
+        mejor = resolver_vertex_cover(grafo, len(vertices))
+        cache = {"firma": firma, "mejor": mejor}
+        st.session_state.vc_cache = cache
+        st.session_state.vc_sel = list(mejor["cobertura"])
+        st.session_state.vc_k = len(mejor["cobertura"])
+
+    mejor = cache["mejor"]
+    minimo = len(mejor["cobertura"])
+
+    # Streamlit borra el estado de los widgets que no se dibujan en una
+    # ejecución (por ejemplo, al visitar otra página), así que se
+    # restablece aquí si hace falta.
+    if "vc_sel" not in st.session_state:
+        st.session_state.vc_sel = list(mejor["cobertura"])
+    if "vc_k" not in st.session_state:
+        st.session_state.vc_k = minimo
+
+    izq, der = st.columns([1, 1.7], gap="large")
+
+    with izq:
+        with st.container(border=True):
+            st.markdown("**Tu selección**")
+
+            seleccion = st.multiselect(
+                "Vértices elegidos",
+                vertices,
+                key="vc_sel",
+                label_visibility="collapsed",
+                placeholder="Elige los vértices",
+            )
+
+            b1, b2 = st.columns(2)
+            b1.button(
+                "Mostrar la mejor",
+                on_click=_usar_mejor,
+                args=(mejor["cobertura"],),
+                use_container_width=True,
+            )
+            b2.button(
+                "Limpiar",
+                on_click=_limpiar_seleccion,
+                use_container_width=True,
+            )
+
+            k = int(st.number_input(
+                "Máximo de vértices permitido (K)",
+                min_value=0,
+                max_value=len(vertices),
+                step=1,
+                key="vc_k",
+            ))
+
+            sin_cubrir = aristas_sin_cubrir(grafo, seleccion)
+
+            if sin_cubrir:
+                st.error(
+                    "Deja sin cubrir: "
+                    + ", ".join(f"{a}–{b}" for a, b in sin_cubrir)
+                )
+            elif len(seleccion) > k:
+                st.warning(
+                    f"Cubre todo, pero usa {len(seleccion)} vértices "
+                    f"y el máximo es {k}."
+                )
+            else:
+                st.success("¡Es una cobertura válida!")
+
+            if k >= minimo:
+                st.info(
+                    f"Con K = {k} sí existe una cobertura "
+                    f"(la mejor usa {minimo})."
+                )
+            else:
+                st.info(
+                    f"Con K = {k} no existe ninguna cobertura: "
+                    f"se necesitan al menos {minimo}."
+                )
 
         with st.container(border=True):
-            st.caption("CONFIGURACIÓN DEL PROBLEMA")
-
-            k = st.number_input(
-                "Cantidad máxima de vértices (K)",
-                min_value=0,
-                max_value=MAX_VERTICES_VERTEX_COVER,
-                value=2,
-                step=1,
-                key="vertex_cover_k"
+            resaltar = st.toggle(
+                "Resaltar los vértices que no elegí",
+                key="vc_ind",
             )
 
-            st.caption(
-                "Vertex Cover busca una selección de hasta K "
-                "vértices que cubra todas las aristas."
-            )
+            if seleccion:
+                restantes = [v for v in vertices if v not in seleccion]
+                es_independiente = es_conjunto_independiente(grafo, restantes)
+                lista = ", ".join(restantes) or "ninguno"
 
-            st.caption(
-                f"Esta versión admite hasta "
-                f"{MAX_VERTICES_VERTEX_COVER} vértices "
-                "para la búsqueda exacta."
-            )
-
-            if len(vertices) > MAX_VERTICES_VERTEX_COVER:
-                st.warning(
-                    f"El grafo tiene {len(vertices)} vértices. "
-                    f"Vertex Cover admite como máximo "
-                    f"{MAX_VERTICES_VERTEX_COVER}. "
-                    "Reducí el grafo para ejecutar este análisis."
+                st.caption(
+                    f"Los que no elegiste: {lista}. "
+                    + (
+                        "Ninguno está conectado con otro de ellos: "
+                        "¡es una cobertura!"
+                        if es_independiente
+                        else "Algunos están conectados entre sí: "
+                             "aún no es cobertura."
+                    )
                 )
 
-            st.subheader("Opciones visuales")
+        with st.expander("Ver detalles técnicos"):
+            ramificacion = resolver_vertex_cover_ramificacion(grafo, k)
+            aristas_unicas = len({tuple(sorted(a)) for a in grafo["aristas"]})
 
-            distribucion, nombre_distribucion, zoom = (
-                mostrar_opciones_visuales("vertex_cover")
+            m1, m2 = st.columns(2)
+            m1.metric("Aristas que revisa verificar", aristas_unicas)
+            m2.metric("Combinaciones al buscar",
+                      mejor["combinaciones_revisadas"])
+            m3, m4 = st.columns(2)
+            m3.metric("Llamadas por ramificación", ramificacion["llamadas"])
+            m4.metric("Tiempo de búsqueda",
+                      f"{mejor['tiempo'] * 1000:.2f} ms")
+
+            st.caption(
+                "Verificar una solución es rápido; encontrarla puede "
+                "requerir revisar muchísimas combinaciones. Esa diferencia "
+                "es el corazón de NP. Las aristas se tratan como no "
+                "dirigidas."
             )
 
-            if st.button(
-                "Ejecutar Vertex Cover",
-                use_container_width=True,
-                type="primary",
-                key="ejecutar_vertex_cover",
-                disabled=len(vertices) > MAX_VERTICES_VERTEX_COVER
-            ):
-                try:
-                    resultado = resolver_vertex_cover(
-                        grafo,
-                        int(k)
-                    )
+    with der:
+        _leyenda([
+            ("#A78BFA", "En la cobertura"),
+            ("#F87171", "Arista sin cubrir"),
+            ("#3E7BE0", "Otros vértices"),
+        ])
 
-                    st.session_state["vertex_cover_resultado"] = {
-                        "k": int(k),
-                        "firma_grafo": firma_grafo(grafo),
-                        "resultado": resultado
-                    }
-
-                except ValueError as error:
-                    st.session_state.pop(
-                        "vertex_cover_resultado",
-                        None
-                    )
-                    st.error(str(error))
-
-            if st.button(
-                "Restablecer grafo de ejemplo",
-                use_container_width=True,
-                key="vertex_cover_restaurar"
-            ):
-                st.session_state.grafo = grafo_ejemplo()
-                st.session_state.pop(
-                    "vertex_cover_resultado",
-                    None
-                )
-                st.rerun()
-
-        st.html(
-            '<div class="gl-section-head">'
-            'Resultado de Vertex Cover</div>'
-        )
-
-        consulta = st.session_state.get(
-            "vertex_cover_resultado"
-        )
-
-        mostrar_resultado_vertex_cover(
-            consulta,
-            int(k),
-            grafo
-        )
-
-        st.download_button(
-            "Exportar grafo JSON",
-            data=exportar_json(grafo),
-            file_name="graphlab_grafo.json",
-            mime="application/json",
-            use_container_width=True,
-            key="vertex_cover_exportar"
-        )
-
-    with izquierda:
-        st.html(
-            '<div class="gl-section-head">'
-            'Visualización de la cobertura</div>'
-        )
-
-        consulta = st.session_state.get(
-            "vertex_cover_resultado"
-        )
-
-        cobertura = []
-
-        if (
-            consulta
-            and consulta.get("firma_grafo") == firma_grafo(grafo)
-            and consulta["k"] == int(k)
-            and consulta["resultado"]["existe"]
-        ):
-            cobertura = consulta["resultado"]["cobertura"]
-
-        mostrar_grafico(
+        figura = figura_cobertura(
             grafo,
-            distribucion,
-            nombre_distribucion,
-            zoom,
-            "vertex_cover_grafo_plot",
-            cobertura=cobertura
+            seleccion,
+            sin_cubrir,
+            mostrar_independientes=resaltar,
         )
 
-        mostrar_estructura_grafo(grafo)
-
-    st.caption(
-        "GraphLab TC · UNAH · Problema de decisión Vertex Cover"
-    )
+        st.plotly_chart(
+            figura,
+            width="stretch",
+            key="vc_grafico",
+            config={"displayModeBar": False},
+        )

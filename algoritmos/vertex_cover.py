@@ -1,4 +1,4 @@
-
+import time
 from itertools import combinations
 
 
@@ -119,12 +119,16 @@ def resolver_vertex_cover(grafo: dict, k: int) -> dict:
 
     limite = min(k, len(vertices))
 
+    inicio = time.perf_counter()
+    revisadas = 0
+
     # Probar coberturas desde tamaño 0 hasta K
     for cantidad in range(limite + 1):
 
         # Generar todas las combinaciones posibles
         for candidatos in combinations(vertices, cantidad):
 
+            revisadas += 1
             seleccion = set(candidatos)
 
             # Comprobar si todas las aristas están cubiertas
@@ -136,11 +140,100 @@ def resolver_vertex_cover(grafo: dict, k: int) -> dict:
             if cubre_todo:
                 return {
                     "existe": True,
-                    "cobertura": list(candidatos)
+                    "cobertura": list(candidatos),
+                    "combinaciones_revisadas": revisadas,
+                    "tiempo": time.perf_counter() - inicio,
                 }
 
     # No se encontró ninguna cobertura dentro del límite K
     return {
         "existe": False,
-        "cobertura": []
+        "cobertura": [],
+        "combinaciones_revisadas": revisadas,
+        "tiempo": time.perf_counter() - inicio,
     }
+
+
+def aristas_sin_cubrir(grafo, seleccion):
+    """Devuelve las aristas (no dirigidas) que la selección no cubre."""
+
+    _, aristas = _obtener_grafo_no_dirigido(grafo)
+    elegidos = set(seleccion)
+
+    return [
+        (a, b) for a, b in aristas
+        if a not in elegidos and b not in elegidos
+    ]
+
+
+def resolver_vertex_cover_ramificacion(grafo: dict, k: int) -> dict:
+    """
+    Decide si existe una cobertura de tamaño <= k ramificando sobre
+    una arista sin cubrir: al menos uno de sus extremos debe estar en
+    la cobertura. Costo O(2^k * E). No garantiza que la cobertura
+    devuelta sea mínima.
+    """
+
+    _, aristas = _obtener_grafo_no_dirigido(grafo)
+
+    if not isinstance(k, int) or isinstance(k, bool) or k < 0:
+        raise ValueError("K debe ser un entero no negativo.")
+
+    llamadas = 0
+
+    def explorar(seleccion, restante):
+        nonlocal llamadas
+        llamadas += 1
+
+        pendiente = next(
+            (
+                (a, b) for a, b in aristas
+                if a not in seleccion and b not in seleccion
+            ),
+            None,
+        )
+
+        if pendiente is None:
+            return sorted(seleccion)
+
+        if restante == 0:
+            return None
+
+        for vertice in pendiente:
+            resultado = explorar(seleccion | {vertice}, restante - 1)
+            if resultado is not None:
+                return resultado
+
+        return None
+
+    cobertura = explorar(frozenset(), k)
+
+    return {
+        "existe": cobertura is not None,
+        "cobertura": cobertura or [],
+        "llamadas": llamadas,
+    }
+
+
+def es_conjunto_independiente(grafo, conjunto):
+    """True si ninguna arista une dos vértices del conjunto."""
+
+    _, aristas = _obtener_grafo_no_dirigido(grafo)
+    elegidos = set(conjunto)
+
+    return not any(a in elegidos and b in elegidos for a, b in aristas)
+
+
+def conjunto_independiente_complementario(grafo, cobertura):
+    """
+    Reducción: S es una cobertura de vértices si y solo si V \\ S es un
+    conjunto independiente. Dada una cobertura S devuelve V \\ S.
+    """
+
+    vertices, _ = _obtener_grafo_no_dirigido(grafo)
+
+    if not verificar_cobertura(grafo, list(cobertura)):
+        raise ValueError("La selección no es una cobertura de vértices.")
+
+    elegidos = set(cobertura)
+    return [v for v in vertices if v not in elegidos]

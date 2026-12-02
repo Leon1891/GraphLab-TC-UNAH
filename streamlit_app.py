@@ -1,17 +1,21 @@
-
 """Punto de entrada principal de GraphLab TC."""
 
 import streamlit as st
 
+from core.grafo import grafo_ejemplo
+from interfaz.comparacion import mostrar_comparacion
 from interfaz.editor import mostrar_editor
 from interfaz.explorador import (
+    cargar_estilos,
     mostrar_explorador,
     mostrar_vertex_cover,
 )
-from interfaz.comparacion import mostrar_comparacion
+from interfaz.inicio import mostrar_inicio
+from interfaz.pruebas import mostrar_pruebas
+from utilidades.ui import NAV, marca_lateral
 
+VERSION = "1.0.0"
 
-# Configuración general
 st.set_page_config(
     page_title="GraphLab TC | UNAH",
     page_icon="🕸️",
@@ -19,90 +23,71 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# Estilos globales: una sola vez para todas las páginas.
+cargar_estilos()
 
-# Navegación principal
-with st.sidebar:
-    st.title("🕸️ GraphLab TC")
-    st.caption("ISC-312 · Teoría de la Computación | UNAH")
-
-    st.divider()
-
-    pagina = st.radio(
-        "Navegación",
-        [
-            "Editor de grafos",
-            "Exploración BFS/DFS",
-            "Comparación",
-            "Vertex Cover",
-            "Acerca del proyecto",
-        ],
-    )
-
-    st.divider()
-
-    st.caption("Versión 1.0.0 · UNAH")
+# Estado inicial
+st.session_state.setdefault("pagina", NAV["inicio"])
+if "grafo" not in st.session_state:
+    st.session_state.grafo = grafo_ejemplo()
 
 
-# Mostrar la sección seleccionada
-if pagina == "Editor de grafos":
-
-    mostrar_editor()
-
-elif pagina == "Exploración BFS/DFS":
-
-    mostrar_explorador()
-
-elif pagina == "Comparación":
-
-    mostrar_comparacion()
-
-elif pagina == "Vertex Cover":
-
-    mostrar_vertex_cover()
-
-elif pagina == "Acerca del proyecto":
-
+def mostrar_acerca():
     st.title("Acerca de GraphLab TC")
 
     st.markdown("""
     ### Explorador de grafos, alcanzabilidad y problemas de decisión
 
-    **GraphLab TC** es una aplicación educativa desarrollada
-    para la asignatura Teoría de la Computación de la
-    Universidad Nacional Autónoma de Honduras (UNAH).
+    **GraphLab TC** es una aplicación educativa desarrollada para la
+    asignatura Teoría de la Computación de la Universidad Nacional
+    Autónoma de Honduras (UNAH).
 
-    Permite construir y visualizar grafos dirigidos,
-    explorar problemas de alcanzabilidad y estudiar
-    problemas de decisión mediante algoritmos.
+    ### Qué puedes hacer
 
-    ### Módulos principales
+    - **Armar:** crear y conectar vértices, importar y exportar grafos.
+    - **Explorar:** saber si existe un camino con BFS o DFS, paso a paso.
+    - **Cobertura:** encontrar y verificar coberturas de vértices
+      (problema NP-completo) y ver la reducción a conjunto independiente.
+    - **Medir:** comprobar experimentalmente el costo O(V + E).
+    - **Pruebas:** casos de prueba ejecutados en vivo.
 
-    - **Editor de grafos:** creación, modificación,
-      importación y exportación de grafos.
-    - **Exploración BFS/DFS:** búsqueda de rutas y
-      análisis de alcanzabilidad.
-    - **Comparación:** análisis de los recorridos,
-      tiempos de ejecución y complejidad.
-    - **Vertex Cover:** resolución y verificación
-      de instancias del problema de cobertura de vértices.
+    ### Tecnologías
 
-    ### Tecnologías utilizadas
-
-    - Python
-    - Streamlit
-    - NetworkX
-    - Plotly
-    - Pytest
-
-    ### Propósito académico
-
-    Aplicar conceptos de Teoría de la Computación
-    mediante modelos de grafos, algoritmos de exploración,
-    problemas de decisión y análisis de complejidad.
+    Python · Streamlit · NetworkX · Plotly · Pytest
     """)
 
     st.divider()
+    st.caption("GraphLab TC · Proyecto universitario · UNAH · 2026")
 
-    st.caption(
-        "GraphLab TC · Proyecto universitario · UNAH · 2026"
-    )
+
+PAGINAS = {
+    NAV["inicio"]: mostrar_inicio,
+    NAV["armar"]: mostrar_editor,
+    NAV["explorar"]: mostrar_explorador,
+    NAV["cobertura"]: mostrar_vertex_cover,
+    NAV["medir"]: mostrar_comparacion,
+    NAV["pruebas"]: mostrar_pruebas,
+    NAV["acerca"]: mostrar_acerca,
+}
+
+def _ir_a(etiqueta):
+    st.session_state.pagina = etiqueta
+
+
+with st.sidebar:
+    marca_lateral("GraphLab TC", "ISC-312 · Teoría de la Computación")
+
+    for etiqueta in PAGINAS:
+        st.button(
+            etiqueta,
+            key=f"nav_{etiqueta}",
+            type="primary" if st.session_state.pagina == etiqueta else "secondary",
+            on_click=_ir_a,
+            args=(etiqueta,),
+            use_container_width=True,
+        )
+
+    st.divider()
+    st.caption(f"Versión {VERSION} · UNAH")
+
+PAGINAS[st.session_state.pagina]()

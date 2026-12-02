@@ -1,7 +1,12 @@
 """Visualizador interactivo de grafos de GraphLab TC.
 
-Responsabilidad del Desarrollador 2. No implementa ni ejecuta BFS/DFS.
 Mantiene la API existente: figura_grafo(grafo) -> plotly.graph_objects.Figure.
+La última traza de toda figura contiene los nodos (compatibilidad con
+explorador.py). Funciones nuevas:
+
+    figura_recorrido(...)  estado de un paso de BFS/DFS y ruta final.
+    figura_cobertura(...)  selección de Vertex Cover, aristas sin cubrir
+                           y conjunto independiente complementario.
 """
 
 import math
@@ -10,9 +15,18 @@ import networkx as nx
 import plotly.graph_objects as go
 
 
-FONDO = "#0E192C"
-ARISTA = "#8AA9CF"
-ACENTO = "#70C9FF"
+# Paleta (coincide con estilos/explorador.css)
+ARISTA = "#6F8DBA"
+NODO = "#3E7BE0"
+BORDE_NODO = "#A5CEFF"
+CIAN = "#22D3EE"
+NARANJA = "#FB923C"
+VIOLETA = "#A78BFA"
+ROJO = "#F87171"
+TEXTO = "#FFFFFF"
+TEXTO_OSCURO = "#04121F"
+TRANSPARENTE = "rgba(0,0,0,0)"
+FUENTE = "JetBrains Mono, Consolas, monospace"
 
 
 def _posiciones(grafo, distribucion):
@@ -49,7 +63,7 @@ def _posiciones(grafo, distribucion):
         }
 
     if distribucion not in {"organica", "auto"}:
-        raise ValueError("Distribución no admitida. Usá auto, jerarquica, organica o circular.")
+        raise ValueError("Distribución no admitida. Usa auto, jerarquica, organica o circular.")
 
     # Semilla fija: la distribución no salta al cambiar de página.
     pos = nx.spring_layout(grafo, seed=42, iterations=140, k=1.3 / math.sqrt(total))
@@ -91,7 +105,6 @@ def _arista(figura, origen, destino, posiciones, es_bidireccional):
         # Flecha corta tangente a la curva, evitando una segunda línea recta.
         inicio_flecha = puntos[-3]
     else:
-        # Las aristas simples también llevan flecha, no solo una línea sin dirección.
         inicio_flecha = inicio
 
     figura.add_annotation(
@@ -102,15 +115,31 @@ def _arista(figura, origen, destino, posiciones, es_bidireccional):
     )
 
 
-def figura_grafo(grafo, distribucion="auto"):
-    """Devuelve el grafo en Plotly. No altera vértices ni aristas.
+def _linea_simple(figura, a, b, posiciones):
+    """Arista sin dirección (para Vertex Cover)."""
+    (x0, y0), (x1, y1) = posiciones[a], posiciones[b]
+    figura.add_trace(go.Scatter(
+        x=[x0, x1], y=[y0, y1], mode="lines",
+        line=dict(color=ARISTA, width=2.2),
+        hoverinfo="skip", showlegend=False,
+    ))
 
-    distribucion: 'auto' | 'jerarquica' | 'organica' | 'circular'.
-    La última traza contiene los nodos, por compatibilidad con explorador.py.
-    """
+
+def _red(grafo):
     red = nx.DiGraph()
     red.add_nodes_from(grafo["vertices"])
     red.add_edges_from(tuple(arista) for arista in grafo["aristas"])
+    return red
+
+
+def figura_grafo(grafo, distribucion="auto", dirigido=True):
+    """Devuelve el grafo en Plotly. No altera vértices ni aristas.
+
+    distribucion: 'auto' | 'jerarquica' | 'organica' | 'circular'.
+    dirigido=False dibuja las aristas sin flecha (útil en Vertex Cover).
+    La última traza contiene los nodos, por compatibilidad con explorador.py.
+    """
+    red = _red(grafo)
     posiciones = _posiciones(red, distribucion)
     figura = go.Figure()
 
@@ -125,25 +154,30 @@ def figura_grafo(grafo, distribucion="auto"):
                          line=dict(color="rgba(115,147,187,0.055)", width=1),
                          layer="below")
 
-    for origen, destino in red.edges:
-        _arista(figura, origen, destino, posiciones, red.has_edge(destino, origen))
+    if dirigido:
+        for origen, destino in red.edges:
+            _arista(figura, origen, destino, posiciones, red.has_edge(destino, origen))
+    else:
+        for a, b in sorted({tuple(sorted(e, key=str)) for e in red.edges}):
+            _linea_simple(figura, a, b, posiciones)
 
     nodos = list(red.nodes)
     if nodos:
         xs = [posiciones[n][0] for n in nodos]
         ys = [posiciones[n][1] for n in nodos]
-        # Aureola de luz suave. La última traza seguirá siendo la de los nodos.
-        figura.add_trace(go.Scatter(
-            x=xs, y=ys, mode="markers",
-            marker=dict(size=66, color="rgba(61,144,255,0.12)"),
-            hoverinfo="skip", showlegend=False,
-        ))
+        # Doble aureola de luz. La última traza seguirá siendo la de los nodos.
+        for tamano, opacidad in ((86, 0.07), (66, 0.13)):
+            figura.add_trace(go.Scatter(
+                x=xs, y=ys, mode="markers",
+                marker=dict(size=tamano, color=f"rgba(61,144,255,{opacidad})"),
+                hoverinfo="skip", showlegend=False,
+            ))
         figura.add_trace(go.Scatter(
             x=xs, y=ys, mode="markers+text",
             text=nodos, textposition="middle center",
-            textfont=dict(color="#FFFFFF", size=15, family="Arial Black"),
-            marker=dict(size=46, color="#326FD7",
-                        line=dict(width=2.5, color="#A5CEFF")),
+            textfont=dict(color=TEXTO, size=15, family=FUENTE),
+            marker=dict(size=46, color=NODO,
+                        line=dict(width=3, color=BORDE_NODO)),
             customdata=[[red.in_degree(n), red.out_degree(n)] for n in nodos],
             hovertemplate=("<b>Vértice %{text}</b><br>Entrantes: %{customdata[0]}"
                            "<br>Salientes: %{customdata[1]}<extra></extra>"),
@@ -152,7 +186,7 @@ def figura_grafo(grafo, distribucion="auto"):
 
     figura.update_layout(
         template="plotly_dark", height=520,
-        paper_bgcolor=FONDO, plot_bgcolor=FONDO,
+        paper_bgcolor=TRANSPARENTE, plot_bgcolor=TRANSPARENTE,
         margin=dict(l=14, r=14, t=20, b=14),
         font=dict(color="#ECF5FF"),
         hoverlabel=dict(bgcolor="#1B3353", font_color="#FFFFFF", bordercolor="#41658C"),
@@ -161,4 +195,184 @@ def figura_grafo(grafo, distribucion="auto"):
                    fixedrange=False),
         showlegend=False,
     )
+    return figura
+
+
+def _estilo_nodos(red, visitados, frontera, actual, origen, destino):
+    """Colores, bordes, anchos y color de texto de cada nodo."""
+    colores, bordes, anchos, textos = [], [], [], []
+    for nodo in red.nodes:
+        color, borde, ancho, texto = NODO, BORDE_NODO, 3, TEXTO
+        if nodo in visitados:
+            color, texto = CIAN, TEXTO_OSCURO
+        if nodo in frontera:
+            borde, ancho = NARANJA, 5
+        if nodo == actual:
+            color, borde, texto = NARANJA, "#FFD2A8", TEXTO_OSCURO
+        if nodo == origen:
+            borde, ancho = CIAN, 6
+        if nodo == destino:
+            borde, ancho = NARANJA, 6
+        colores.append(color)
+        bordes.append(borde)
+        anchos.append(ancho)
+        textos.append(texto)
+    return colores, bordes, anchos, textos
+
+
+def _agregar_animacion(figura, red, posiciones, pasos, ruta, origen, destino):
+    """Botones Animar/Reiniciar: reproduce los pasos y mueve un punto
+    por la ruta final. La animación ocurre en el navegador."""
+    indice_nodos = len(figura.data) - 1
+    indice_viajero = indice_nodos + 1
+
+    figura.add_trace(go.Scatter(
+        x=[], y=[], mode="markers",
+        marker=dict(size=15, color="#FFFFFF",
+                    line=dict(width=4, color=NARANJA)),
+        hoverinfo="skip", showlegend=False,
+    ))
+
+    def estado(visitados, frontera, actual):
+        c, b, w, t = _estilo_nodos(red, visitados, frontera, actual,
+                                   origen, destino)
+        return go.Scatter(
+            marker=dict(color=c, line=dict(color=b, width=w)),
+            textfont=dict(color=t),
+        )
+
+    frames = [go.Frame(
+        name="inicio",
+        traces=[indice_nodos, indice_viajero],
+        data=[estado(set(), set(), None), go.Scatter(x=[], y=[])],
+    )]
+
+    for i, dato in enumerate(pasos, 1):
+        datos = estado(set(dato["visitados"]), set(dato["frontera"]),
+                       dato["actual"])
+        for r in range(4):            # cada paso dura 4 cuadros
+            frames.append(go.Frame(name=f"p{i}_{r}",
+                                   traces=[indice_nodos], data=[datos]))
+
+    if len(ruta) >= 2:                # el punto viaja por la ruta final
+        recorrido = [posiciones[ruta[0]]]
+        for a, b in zip(ruta, ruta[1:]):
+            (x0, y0), (x1, y1) = posiciones[a], posiciones[b]
+            for k in range(1, 7):
+                t = k / 6
+                recorrido.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
+        for j, (x, y) in enumerate(recorrido):
+            frames.append(go.Frame(name=f"v{j}", traces=[indice_viajero],
+                                   data=[go.Scatter(x=[x], y=[y])]))
+
+    figura.frames = frames
+
+    reproducir = dict(frame=dict(duration=150, redraw=True),
+                      transition=dict(duration=0),
+                      fromcurrent=False, mode="immediate")
+    reiniciar = dict(frame=dict(duration=0, redraw=True),
+                     transition=dict(duration=0), mode="immediate")
+
+    figura.update_layout(
+        margin=dict(l=14, r=14, t=50, b=14),
+        updatemenus=[dict(
+            type="buttons", direction="left", showactive=False,
+            x=0.0, y=1.0, xanchor="left", yanchor="bottom",
+            bgcolor="#1B3353", bordercolor="#41658C",
+            font=dict(color="#ECF5FF", size=12),
+            pad=dict(t=4, r=6, l=6, b=4),
+            buttons=[
+                dict(label="▶ Animar recorrido", method="animate",
+                     args=[None, reproducir]),
+                dict(label="↺ Reiniciar", method="animate",
+                     args=[["inicio"], reiniciar]),
+            ],
+        )],
+    )
+
+
+def figura_recorrido(grafo, visitados, frontera, actual, ruta,
+                     origen=None, destino=None, distribucion="auto",
+                     pasos=None):
+    """Grafo con el estado de un paso de BFS/DFS.
+
+    visitados, frontera: conjuntos de vértices.   actual: vértice o None.
+    ruta: lista de vértices (vacía hasta el último paso).
+    pasos: si se entrega la lista de pasos del algoritmo, la figura
+    incluye el botón "Animar recorrido".
+    Colores: cian = visitado, naranja = actual, borde naranja = frontera.
+    """
+    figura = figura_grafo(grafo, distribucion)
+    if not figura.data:
+        return figura
+
+    red = _red(grafo)
+    posiciones = _posiciones(red, distribucion)
+
+    colores, bordes, anchos, textos = _estilo_nodos(
+        red, visitados, frontera, actual, origen, destino
+    )
+
+    nodos = figura.data[-1]          # la última traza son los nodos
+    nodos.marker.color = colores
+    nodos.marker.line.color = bordes
+    nodos.marker.line.width = anchos
+    nodos.textfont.color = textos
+
+    for a, b in zip(ruta, ruta[1:]):  # ruta final resaltada
+        x0, y0 = posiciones[a]
+        x1, y1 = posiciones[b]
+        figura.add_annotation(
+            x=x1, y=y1, ax=x0, ay=y0,
+            xref="x", yref="y", axref="x", ayref="y",
+            showarrow=True, text="", arrowhead=2, arrowsize=1.4,
+            arrowwidth=4.5, arrowcolor=NARANJA,
+            standoff=26, startstandoff=26,
+        )
+
+    if pasos:
+        _agregar_animacion(figura, red, posiciones, pasos, ruta,
+                           origen, destino)
+
+    return figura
+
+
+def figura_cobertura(grafo, seleccion, sin_cubrir=(),
+                     mostrar_independientes=False, distribucion="auto"):
+    """Grafo no dirigido con una selección de Vertex Cover.
+
+    seleccion: vértices elegidos (violeta).
+    sin_cubrir: aristas (a, b) que la selección no cubre (rojo).
+    mostrar_independientes: resalta V \\ S con borde cian.
+    """
+    figura = figura_grafo(grafo, distribucion, dirigido=False)
+    if not figura.data:
+        return figura
+
+    red = _red(grafo)
+    posiciones = _posiciones(red, distribucion)
+    elegidos = set(seleccion)
+
+    for a, b in sin_cubrir:           # líneas rojas bajo los nodos
+        (x0, y0), (x1, y1) = posiciones[a], posiciones[b]
+        figura.add_shape(type="line", x0=x0, y0=y0, x1=x1, y1=y1,
+                         line=dict(color=ROJO, width=5), layer="below")
+
+    colores, bordes, anchos, textos = [], [], [], []
+    for nodo in red.nodes:
+        color, borde, ancho, texto = NODO, BORDE_NODO, 3, TEXTO
+        if nodo in elegidos:
+            color, borde, texto = VIOLETA, "#DDD2FF", TEXTO_OSCURO
+        elif mostrar_independientes and elegidos:
+            borde, ancho = CIAN, 6
+        colores.append(color)
+        bordes.append(borde)
+        anchos.append(ancho)
+        textos.append(texto)
+
+    nodos = figura.data[-1]
+    nodos.marker.color = colores
+    nodos.marker.line.color = bordes
+    nodos.marker.line.width = anchos
+    nodos.textfont.color = textos
     return figura

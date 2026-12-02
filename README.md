@@ -8,25 +8,21 @@ GraphLab TC es una aplicación educativa desarrollada en Python y Streamlit que 
 
 ## Estado actual
 
-**Versión de desarrollo: 0.2.0**
+**Versión 1.0.0**
 
 El proyecto cuenta con las siguientes funcionalidades implementadas:
 
-- Editor de grafos dirigidos.
-- Creación y eliminación de vértices y aristas.
+- Panel de inicio con resumen del grafo, accesos rápidos y grafos de ejemplo.
+- Editor de grafos dirigidos (**Armar**): vértices con un toque, conexiones, importación y exportación JSON.
 - Validación de las operaciones realizadas sobre los grafos.
-- Visualización interactiva de grafos.
-- Importación y exportación de grafos en formato JSON.
-- Exploración de grafos mediante BFS (búsqueda en anchura).
-- Exploración de grafos mediante DFS (búsqueda en profundidad).
+- Exploración mediante BFS y DFS (**Explorar**): la respuesta aparece sola, con recorrido paso a paso y animación.
 - Identificación de alcanzabilidad y recuperación de rutas.
-- Registro de vértices visitados y pasos de exploración.
-- Comparación de los algoritmos BFS y DFS.
-- Resolución de instancias pequeñas del problema Vertex Cover.
-- Verificación de coberturas de vértices.
+- Problema Vertex Cover (**Cobertura**): mejor cobertura automática, verificación de una selección propia, búsqueda por ramificación y reducción a conjunto independiente.
+- Medición experimental del costo O(V + E) de BFS y DFS (**Medir**).
+- Casos de prueba ejecutados en vivo desde la aplicación (**Pruebas**).
 - Pruebas automatizadas con Pytest.
 
-**Resultado de pruebas registrado:** 48 pruebas aprobadas, sin fallos, en la ejecución realizada el 25 de noviembre de 2026.
+**Resultado de pruebas registrado:** 61 pruebas aprobadas, sin fallos, en la ejecución realizada el 1 de diciembre de 2026.
 
 ## Tecnologías utilizadas
 
@@ -83,44 +79,53 @@ Para ejecutar la suite de pruebas automatizadas:
 
 ## Funcionalidades principales
 
-### 1. Editor de grafos
+### 1. Inicio
 
-Permite crear y modificar grafos dirigidos mediante operaciones de administración de vértices y aristas.
+Muestra un resumen del grafo actual (vértices, aristas y densidad), accesos rápidos a cada herramienta y cuatro grafos de ejemplo que se cargan con un toque.
 
-Incluye validaciones para evitar operaciones incorrectas y permite importar o exportar grafos utilizando archivos JSON.
+### 2. Armar (editor de grafos)
 
-### 2. Exploración BFS y DFS
+Permite crear y modificar grafos dirigidos: el botón **＋ Vértice** asigna el siguiente nombre disponible, las conexiones se crean eligiendo origen y destino, y los elementos creados se muestran como etiquetas. También permite escribir vértices y conexiones (`A->B, B->C`), importar y exportar grafos en JSON y borrar todo con confirmación.
+
+### 3. Explorar (BFS y DFS)
 
 Implementa dos algoritmos fundamentales de recorrido:
 
 - **BFS:** explora los vértices por niveles y encuentra rutas con el menor número de aristas en grafos no ponderados.
-- **DFS:** explora una rama del grafo en profundidad antes de continuar con otras alternativas.
+- **DFS:** explora una rama del grafo en profundidad antes de continuar con otras alternativas. Un vértice se marca como visitado al extraerlo de la pila, por lo que la ruta devuelta pertenece al árbol de DFS.
 
-Ambos algoritmos permiten analizar la alcanzabilidad entre un vértice de origen y uno de destino.
+El resultado se calcula automáticamente al elegir origen, destino y método. Un deslizador permite revisar la exploración paso a paso y un botón anima el recorrido y la ruta final.
 
-### 3. Comparación de algoritmos
+### 4. Cobertura (Vertex Cover)
 
-Presenta los resultados de BFS y DFS y permite estudiar sus diferencias en cuanto a estrategia de exploración, resultados y complejidad teórica.
+Permite estudiar el problema de cobertura de vértices en grafos no dirigidos:
 
-La complejidad temporal de ambos algoritmos, utilizando listas de adyacencia, es O(V + E).
+- Calcula automáticamente la mejor cobertura (búsqueda exacta, hasta 16 vértices).
+- Verifica en tiempo real una selección propuesta por el usuario y señala las aristas que quedan sin cubrir.
+- Compara la búsqueda por fuerza bruta con una búsqueda por ramificación (O(2^k · E)).
+- Muestra la reducción: S es una cobertura si y solo si V \ S es un conjunto independiente.
 
-### 4. Problema Vertex Cover
+### 5. Medir
 
-Permite estudiar el problema de cobertura de vértices en grafos no dirigidos.
+Mide el tiempo de BFS y DFS en grafos aleatorios de distintos tamaños (semilla fija, mediana de 15 repeticiones) y lo grafica contra V + E para contrastarlo con la cota teórica O(V + E).
 
-El sistema busca una cobertura de tamaño máximo `k` y permite verificar si un conjunto de vértices cubre todas las aristas.
+### 6. Pruebas
 
-La búsqueda exacta está limitada a grafos de hasta 16 vértices debido al crecimiento exponencial de las posibilidades que deben analizarse.
+Ejecuta en vivo 15 casos de prueba y muestra el resultado esperado frente al obtenido.
 
 ## Estructura del proyecto
 
 ```text
 GraphLab-TC-UNAH/
 │
+├── .streamlit/
+│   └── config.toml
+│
 ├── algoritmos/
 │   ├── bfs.py
 │   ├── dfs.py
-│   └── vertex_cover.py
+│   ├── vertex_cover.py
+│   └── benchmark.py
 │
 ├── core/
 │   └── grafo.py
@@ -134,18 +139,23 @@ GraphLab-TC-UNAH/
 │   └── explorador.css
 │
 ├── interfaz/
-│   ├── comparacion.py
+│   ├── inicio.py
 │   ├── editor.py
-│   └── explorador.py
+│   ├── explorador.py
+│   ├── comparacion.py
+│   └── pruebas.py
 │
 ├── tests/
 │   ├── test_bfs.py
 │   ├── test_dfs.py
 │   ├── test_grafo.py
-│   └── test_vertex_cover.py
+│   ├── test_vertex_cover.py
+│   └── test_mejoras.py
 │
 ├── utilidades/
-│   └── visualizacion.py
+│   ├── ui.py
+│   ├── visualizacion.py
+│   └── autopruebas.py
 │
 ├── streamlit_app.py
 └── requirements.txt

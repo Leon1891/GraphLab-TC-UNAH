@@ -13,9 +13,13 @@
 
 5. Las visualizaciones interactivas contribuyeron a representar los grafos y facilitar la comprensión de sus conexiones y recorridos. Esto convierte la aplicación en un recurso de apoyo para estudiar los procedimientos implementados.
 
-6. La ejecución de la suite de pruebas automatizadas produjo un resultado de 48 pruebas aprobadas y ningún fallo en la ejecución realizada el 25 de noviembre de 2026. Este resultado respalda el funcionamiento de los componentes cubiertos por dichas pruebas.
+6. La ejecución de la suite de pruebas automatizadas produjo un resultado de 61 pruebas aprobadas y ningún fallo en la ejecución realizada el 1 de diciembre de 2026. Este resultado respalda el funcionamiento de los componentes cubiertos por dichas pruebas.
 
 7. El proyecto permitió relacionar conceptos como alcanzabilidad, algoritmos de exploración, problemas de decisión, complejidad temporal y problemas NP-completos, demostrando la importancia de la Teoría de la Computación en el análisis y desarrollo de soluciones informáticas.
+
+8. La versión 1.0 incorporó una reducción entre Vertex Cover y conjunto independiente (S es cobertura si y solo si V \\ S es independiente), un segundo algoritmo por ramificación con costo O(2^k · E) y la verificación de soluciones propuestas por el usuario. Esto permitió ilustrar la diferencia entre encontrar y verificar una solución, núcleo de la clase NP, y contrastar el crecimiento de dos estrategias de búsqueda.
+
+9. La corrección del DFS (marcar los vértices al extraerlos de la pila) y la medición experimental por tamaños de grafo permitieron contrastar los resultados con la cota teórica O(V + E), reforzando la relación entre el análisis formal y las pruebas.
 
 ## 2. Recomendaciones
 
@@ -23,9 +27,9 @@
 
 2. Incorporar algoritmos adicionales de grafos, como Dijkstra para grafos ponderados, detección de ciclos y búsqueda de componentes conexas, cuando se amplíe el alcance del proyecto.
 
-3. Mejorar el análisis experimental de BFS y DFS mediante pruebas con grafos de diferentes tamaños y estructuras, registrando los tiempos de ejecución y el consumo de memoria bajo condiciones controladas.
+3. Ampliar el análisis experimental de BFS y DFS. La versión 1.0 mide tiempos por tamaño de grafo con semilla fija; queda pendiente registrar el consumo de memoria y probar otras estructuras de grafos.
 
-4. Explorar estrategias de optimización para Vertex Cover, como algoritmos aproximados, poda de búsqueda y técnicas de ramificación y acotamiento, para estudiar instancias de mayor tamaño.
+4. Además de la búsqueda por ramificación ya incluida, explorar algoritmos aproximados y técnicas de acotamiento (branch and bound) para Vertex Cover, con el fin de estudiar instancias de mayor tamaño.
 
 5. Ampliar los casos de prueba para cubrir nuevas situaciones, entradas inválidas y escenarios de integración entre los módulos.
 
